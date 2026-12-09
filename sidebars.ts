@@ -52,6 +52,23 @@ const sidebars: SidebarsConfig = {
         'reference/generated-api',
       ],
     },
+    {
+      type: 'category',
+      label: 'Next-gen SDK (dev-next)',
+      collapsed: true,
+      link: {type: 'doc', id: 'next/index'},
+      items: [
+        'next/principles',
+        'next/roadmap',
+        'next/logging',
+        'next/migrate-zap-to-slog',
+        {
+          type: 'category',
+          label: 'Decisions',
+          items: ['next/decisions/slog-logging-api', 'next/decisions/semver-distribution'],
+        },
+      ],
+    },
     'troubleshooting',
     'release-notes',
     'contributing',
