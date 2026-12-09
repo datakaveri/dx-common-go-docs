@@ -37,6 +37,9 @@ Top-level foundation packages remain part of the source tree. Use them where no 
 - [Package catalogue](foundation/package-catalogue.md)
 - [Versions and compatibility](versions.md)
 
+A next-generation line of the SDK is in development on the `dev-next` branch; it is described separately under
+[Next-gen SDK (dev-next)](next/index.md) and does not change anything on this page.
+
 For the complete fleet, trust model, and deployment model, use the [Data Exchange platform documentation](https://datakaveri.github.io/cdpg-docs/). For a guided curriculum, use the [Go learning path](https://datakaveri.github.io/go-learning/).
 
 ## Documentation truth

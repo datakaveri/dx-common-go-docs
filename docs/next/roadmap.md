@@ -1,0 +1,55 @@
+---
+title: Roadmap
+description: The phases that take dx-common-go from two generations of packages to one sealed v1 SDK.
+---
+
+# Roadmap
+
+:::caution[Next-gen SDK: in development on `dev-next`]
+This page describes dx-common-go's `dev-next` branch, not `dev`. Services on `dev` still use the APIs in the rest of
+this site. See [Next-gen SDK](index.md) for what `dev-next` is and how to build against it.
+:::
+
+Every phase lands on `dev-next` through feature branches cut from it; `dev` is merged into `dev-next` regularly so
+it never falls behind. `dev-next` is promoted to `dev` (and v0.3.0 tagged) when the fleet is ready for it, not phase by
+phase. A phase is finished when its exit
+criterion holds, not when its tasks are ticked.
+
+~~~mermaid
+flowchart LR
+  P0["0 · Governance<br/>ADRs, versions, changelog"] --> P1["1 · Logging → slog<br/>v0.3.0"]
+  P1 --> P2["2 · Enforcement kit<br/>v0.4"]
+  P2 --> P3["3 · Seal the API<br/>v0.5"]
+  P3 --> P4["4 · Fill the gaps<br/>v0.6"]
+  P4 --> P5["5 · Fleet migration<br/>v0.7"]
+  P5 --> P6["6 · Delete and split<br/>v1.0.0"]
+  P1 -. pilot possible .-> P7["7 · p3dx adoption"]
+  P6 --> P7
+~~~
+
+| Phase | Scope | Exit criterion | Tag |
+|---|---|---|---|
+| **0 Governance** | [ADR-0001](decisions/0001-slog-logging-api.md), [ADR-0002](decisions/0002-semver-distribution.md); one Go version across `go.mod`, CI and docs; `CHANGELOG.md`. | The documents agree with each other and with the code. | — |
+| **1 Logging → slog** | `platform/observability/log`; the zap bridge; every SDK internal on slog; dx-user-go migrated and lint-locked. | dx-user-go imports no zap; every service builds and passes its tests unchanged. | v0.3.0 |
+| **2 Enforcement kit** | A shared lint configuration for services (driver bans, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`); analyzers for rules lint cannot express; `apidiff` in CI. | Every service lints with the kit; unmigrated rules sit on ratchet lists. | v0.4 |
+| **3 Seal the API** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity). | `go doc` of every public package shows no third-party type outside the named escape hatches. | v0.5 |
+| **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, storage, search, email, auditing, scheduling. | No `platform/` package imports a legacy package. | v0.6 |
+| **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
+| **6 Delete and split** | Delete the legacy tree. Split modules: the SDK, the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release. | **v1.0.0** |
+| **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`. | p3dx on v1; the standard `log` package gone from it. | — |
+
+## Phase 1 status
+
+| Item | State |
+|---|---|
+| `platform/observability/log`, `logtest` | Done. Golden tests against the old zap output, `testing/slogtest` conformance, race tests. |
+| Bridge (`logging.Compat`, `ToSlog`, `ToZap`, `AsZap`) | Done. A zap logger passed in still receives its lines, through the pipeline. |
+| SDK internals | Done for `platform/`. The legacy packages keep zap internally until Phase 6; given no logger, they now log to the platform logger instead of dropping lines. |
+| Lint | Done. `depguard` zap ratchet (36 files), standard `log` banned, `sloglint`. |
+| Fleet | All 20 services build, vet and test unchanged against the branch. |
+| dx-user-go | Done on `refactor/slog-logging`: no zap import, lint-locked, booted and checked. |
+| Docs | This site, go-learning, and the cdpg-claude architecture records. |
+
+Why the legacy packages keep zap inside: they are deleted in Phase 6, so moving their internals would be work thrown
+away. What matters for services (nil means the platform logger, and their constructors accept a `*slog.Logger`) is
+done.
