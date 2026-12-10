@@ -21,9 +21,8 @@ is recorded in [ADR-0001](decisions/0001-slog-logging-api.md).
 type covered by Go's compatibility promise. The **back end** is anything implementing the four-method `slog.Handler`
 interface. The logger turns each call into a `slog.Record` and hands it to the handler, which decides everything else.
 
-The Linux kernel draws the same line. Programs call `read()` and `write()`, which never change; each filesystem plugs
-in behind the VFS by filling a `struct file_operations`. `slog.Handler` is the SDK's `file_operations`: services call
-the stable front end, and the SDK supplies what is behind it.
+Services call only the stable front end; the SDK supplies the handler behind it. That is why the encoder, the
+redaction rules or where logs are shipped can change in an SDK release without a single service changing.
 
 ~~~mermaid
 flowchart LR

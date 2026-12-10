@@ -10,6 +10,10 @@ libraries underneath (zap, chi, pgx, …) hidden so they can change without touc
 other teams use every day, so it does **not** go to `dev` yet. It lives on its own long-running branch, **`dev-next`**,
 in dx-common-go and in each service that adopts it.
 
+It is meant for two kinds of developer: DX service teams, who get the Data Exchange conventions by choosing the DX
+profile, and anyone building a production Go API on Postgres, who gets a plain profile with no DX-specific behaviour.
+See [Who it is for](principles.md#who-it-is-for).
+
 Everything else on this site describes `dev`. The pages in this section describe `dev-next`.
 
 ## How the branches relate

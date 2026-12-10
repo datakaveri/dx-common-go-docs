@@ -1,6 +1,6 @@
 ---
 title: Principles
-description: The eight rules dx-common-go is built by, and the engineering they borrow from.
+description: Who dx-common-go is for, and the nine rules it is built by.
 ---
 
 # Principles
@@ -10,9 +10,48 @@ This page describes dx-common-go's `dev-next` branch, not `dev`. Services on `de
 this site. See [Next-gen SDK](index.md) for what `dev-next` is and how to build against it.
 :::
 
-dx-common-go is the one SDK for DX Go services and for other Go platforms built on the same stack. These eight rules
-decide what goes into it, what shape it takes, and when something leaves. A design that breaks one of them needs an
-[ADR](decisions/0001-slog-logging-api.md) that says why.
+dx-common-go is the one SDK for DX Go services and for other Go platforms built on the same stack. The nine rules
+below decide what goes into it, what shape it takes, and when something leaves. A design that breaks one of them needs
+an [ADR](decisions/0001-slog-logging-api.md) that says why.
+
+## Who it is for
+
+Two kinds of developer use the same SDK:
+
+- **A DX service team.** They want the Data Exchange conventions without thinking about them: the DX response format
+  and error codes, Keycloak and gateway login, the DX gRPC contracts, and the shared infrastructure (RabbitMQ, Redis,
+  object storage, search).
+- **Anyone building a production Go API**, who may know nothing about Data Exchange. They want an HTTP API on
+  Postgres with proper logging, health checks, metrics, graceful shutdown and configuration, and nothing else: no
+  URNs, no Keycloak, no message broker, and none of those libraries in their `go.mod`.
+
+Both are served by splitting the SDK into three parts:
+
+~~~mermaid
+flowchart TB
+  S["service code"]
+  subgraph P["profiles: conventions, chosen with one option"]
+    DX["DX profile<br/>DX response format · urn:dx error codes<br/>Keycloak + gateway login · DX gRPC contracts"]
+    PL["plain profile<br/>plain JSON · RFC 9457 errors<br/>any OIDC provider"]
+  end
+  C["core: mechanisms<br/>bootstrap · config · http · errors · log · sql · health"]
+  subgraph D["drivers: one Go module each, imported only when used"]
+    PG["postgres"]
+    RD["redis"]
+    MQ["rabbitmq"]
+    OS["object storage"]
+    SE["search"]
+  end
+  S --> P
+  S --> C
+  P --> C
+  C -. ports .-> D
+~~~
+
+The **core** holds mechanisms only. **Profiles** hold conventions. **Drivers** hold the libraries that talk to
+infrastructure, each in its own module, so a service pulls in only the ones it uses. Today the DX conventions are
+built into the core and every driver ships in one module; [principle 9](#9-mechanism-in-the-core-conventions-in-profiles)
+and the [roadmap](roadmap.md) (phases 3 and 6) change that.
 
 ## 1. One way
 
@@ -26,9 +65,9 @@ The public API uses **only standard-library types and dx types**. Third-party li
 under `internal/`, where the Go toolchain refuses imports from other modules. Where a driver must be reachable, it is
 through one named, greppable escape hatch (`platform/database/sql/pgx`), never through a method on a general type.
 
-The Linux kernel keeps the same split. Its system-call interface "is very stable over time, and will not break", while
-interfaces inside the kernel change freely, so that the kernel can improve without breaking programs
-([stable-api-nonsense](https://www.kernel.org/doc/html/latest/process/stable-api-nonsense.html)).
+The split is what makes change cheap. The public API changes only through a versioned release
+([principle 7](#7-semver-for-consumers)); everything behind it can be replaced inside the SDK, and no service has to
+change.
 
 ## 3. Ports and drivers
 
@@ -37,7 +76,7 @@ depend on the port and cannot tell which driver is behind it, so the driver can 
 
 | Port | Driver today | Same pattern elsewhere |
 |---|---|---|
-| `slog.Handler` behind `*slog.Logger` | the platform pipeline over `slog.JSONHandler` | kernel VFS: `read()` in front, `struct file_operations` behind |
+| `slog.Handler` behind `*slog.Logger` | the platform pipeline over `slog.JSONHandler` | `log/slog` itself: `Logger` in front, `Handler` behind |
 | `dxsql.DB`, `dxsql.Manager` | pgx | `database/sql` in front, `database/sql/driver` behind |
 | `events.Bus` | RabbitMQ (amqp091) | OpenTelemetry: instrument against the API, never the SDK |
 | `cache.Store` | Redis, in-memory | |
@@ -51,8 +90,8 @@ kind, only the API" ([specification overview](https://opentelemetry.io/docs/spec
 
 `platform/bootstrap` builds every driver from configuration, in a fixed order (config, logger, telemetry, migrations,
 stores, `Wire`, serve), and shuts them down in reverse. Services receive ready interfaces; they never construct a
-driver. The kernel's initcall levels play the same role: a subsystem cannot run before the one it depends on, because
-the ordering is owned by the core and not by each subsystem.
+driver. Because bootstrap owns the order, and not each service, nothing can be used before the thing it depends on is
+ready, and shutdown always releases things in the reverse order.
 
 ## 5. Layering is enforced, not documented
 
@@ -79,8 +118,7 @@ SDK's `.golangci.yml` fail the build when any of this is broken; the same kit sh
 
 A replaced API is marked `// Deprecated:` with what to use instead. A bridge keeps old callers compiling. A lint
 ratchet stops new callers: the list of files allowed to use the old API only shrinks. Removal happens at a stated
-roadmap phase, never by surprise. The kernel's deprecation practice is the model: a feature is marked, its users are
-moved, then it goes.
+roadmap phase, never by surprise: an API is marked, its users are moved, and only then is it removed.
 
 ## 7. Semver for consumers
 
@@ -94,3 +132,23 @@ pins. See [ADR-0002](decisions/0002-semver-distribution.md).
 A change is not finished until it has godoc on every exported symbol, a runnable `Example` where the usage is not
 obvious, a page on this site with a diagram where the structure is not obvious, and a go-learning lesson for a new
 pattern. Documentation that disagrees with the code is a defect, like a failing test.
+
+## 9. Mechanism in the core, conventions in profiles
+
+The core provides **mechanisms**: routing, request binding, error mapping, an authentication hook, logging, SQL
+access, health and lifecycle. It does not decide **conventions**: what a response body looks like, how errors are
+named, which identity provider issues tokens, which contracts a service speaks. Those live in a **profile**, chosen
+with one option:
+
+| | DX profile | plain profile |
+|---|---|---|
+| Success body | the DX format (`type`, `title`, `result`, `paginationInfo`), byte for byte as today | plain JSON |
+| Errors | `urn:dx:…` error codes | RFC 9457 problem details (`application/problem+json`) |
+| Login | Keycloak tokens, gateway subject headers, service-to-service identity | any OpenID Connect provider (issuer + JWKS) |
+| Extras | DX gRPC contracts, URN namespaces | none |
+
+Heavy drivers live in their own Go modules, so choosing what to use also decides what a service downloads, scans and
+links. A service that uses only Postgres never has an object-storage or search client in its `go.mod`.
+
+Existing DX services keep today's behaviour exactly; the bridge rule ([principle 6](#6-deprecate-then-delete-on-a-clock))
+applies to conventions as it does to APIs. Planned for [Phase 3](roadmap.md) (profiles) and Phase 6 (driver modules).
