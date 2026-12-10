@@ -31,7 +31,7 @@ flowchart LR
 |---|---|---|---|
 | **0 Governance** | [ADR-0001](decisions/0001-slog-logging-api.md), [ADR-0002](decisions/0002-semver-distribution.md); one Go version across `go.mod`, CI and docs; `CHANGELOG.md`. | The documents agree with each other and with the code. | — |
 | **1 Logging → slog** | `platform/observability/log`; the zap bridge; every SDK internal on slog; dx-user-go migrated and lint-locked. | dx-user-go imports no zap; every service builds and passes its tests unchanged. | v0.3.0 |
-| **2 Enforcement kit** | A shared lint configuration for services (driver bans, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`); analyzers for rules lint cannot express; `apidiff` in CI. | Every service lints with the kit; unmigrated rules sit on ratchet lists. | v0.4 |
+| **2 Enforcement kit** | A shared lint configuration for services (driver bans, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`); analyzers for rules lint cannot express; `apidiff` in CI. | dx-user-go lints with the kit, its unmigrated files on a ratchet list; every other service is measured by `fleet-check --lint` and adopts the kit in Phase 5 (scope decided 2026-12-10). | v0.4 |
 | **3 Seal the API, profiles** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity). Move conventions into **profiles** ([principle 9](principles.md#9-mechanism-in-the-core-conventions-in-profiles)): a DX profile with today's behaviour byte for byte, and a plain profile (plain JSON, RFC 9457 errors, a generic OpenID Connect authenticator). A "plain API on Postgres" quick-start. | `go doc` of every public package shows no third-party type outside the named escape hatches; a service on the plain profile never sees a URN or a DX type; DX services are unchanged. | v0.5 |
 | **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, storage, search, email, auditing, scheduling. | No `platform/` package imports a legacy package. | v0.6 |
 | **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
@@ -53,3 +53,36 @@ flowchart LR
 Why the legacy packages keep zap inside: they are deleted in Phase 6, so moving their internals would be work thrown
 away. What matters for services (nil means the platform logger, and their constructors accept a `*slog.Logger`) is
 done.
+
+## Phase 2 status
+
+The [enforcement kit](enforcement-kit.md) is built on `dev-next` ([ADR-0003](decisions/0003-enforcement-kit.md)).
+Scope decided on 2026-12-10: the kit, `dxvet` and `apidiff` in the SDK, the kit adopted by dx-user-go, and the other
+services **measured, not gated**; each adopts the kit when it migrates in Phase 5.
+
+| Item | State |
+|---|---|
+| Lint kit (`dx lint config`) | Done. Seven `depguard` lists, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`; ratchet block; `-check` for CI. |
+| `dxvet` (`vet/` module, `dx vet`) | Done. `sqlpaging`, `ownserver`; `//dxvet:allow` with a required reason, stale directives reported. |
+| `apidiff` in CI | Done. Fails on incompatible changes without a `CHANGELOG.md` change. |
+| `fleet-check.sh --lint` | Done. Report only. |
+| dx-user-go | Done: lints with the kit, CI checks drift and runs `dxvet`. 3 ratchet entries, 4 `//dxvet:allow`. |
+| Other 19 services | Measured (below). No change to any of them. |
+
+Fleet report, 2026-12-10, the 19 other services' local `dev` checkouts linted with the bare kit (counts are
+findings, mostly one per import line):
+
+| Rule | Findings | Services |
+|---|---|---|
+| `one-way-to-log` (zap, std `log`, …) | 196 | 19 |
+| `forbidigo` (`os.Getenv`, `fmt.Print*`) | 33 | 6 |
+| `one-way-to-serve-http` (gin, chi) | 15 | 6 |
+| `sqlpaging` (dxvet) | 14 | 4 |
+| `one-way-to-message` (amqp091) | 13 | 8 |
+| `one-way-to-sql` (pgx) | 4 | 3 |
+| `one-way-to-cache`, `one-way-to-handle-tokens`, `ownserver` | 2 each | 1–2 |
+| `one-way-to-configure` (viper, godotenv), `sloglint` | 0 | 0 |
+
+Found while measuring: bootstrap has no TLS listener, so the dataplane proxy's mutual-TLS server has no SDK home yet
+(a Phase 4 gap).
+
