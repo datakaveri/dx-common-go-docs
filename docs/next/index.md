@@ -86,8 +86,9 @@ ln -sfn dx-common-go-next worktrees/dx-common-go   # so ../dx-common-go resolves
 
 ## In this section
 
-- [Principles](principles.md): the eight rules the SDK is built by.
+- [Principles](principles.md): the nine rules the SDK is built by.
 - [Roadmap](roadmap.md): phases 0–7 to v1.0.0.
 - [Logging](logging.md): `log/slog` and the pipeline behind it.
+- [Enforcement kit](enforcement-kit.md): the lint configuration and analyzers every service runs.
 - [Migrating from zap to slog](migrate-zap-to-slog.md): the recipe for a service.
-- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md)
+- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md) · [ADR-0003 enforcement kit](decisions/0003-enforcement-kit.md)

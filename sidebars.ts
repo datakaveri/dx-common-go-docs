@@ -62,10 +62,15 @@ const sidebars: SidebarsConfig = {
         'next/roadmap',
         'next/logging',
         'next/migrate-zap-to-slog',
+        'next/enforcement-kit',
         {
           type: 'category',
           label: 'Decisions',
-          items: ['next/decisions/slog-logging-api', 'next/decisions/semver-distribution'],
+          items: [
+            'next/decisions/slog-logging-api',
+            'next/decisions/semver-distribution',
+            'next/decisions/enforcement-kit',
+          ],
         },
       ],
     },
