@@ -19,10 +19,10 @@ criterion holds, not when its tasks are ticked.
 flowchart LR
   P0["0 · Governance<br/>ADRs, versions, changelog"] --> P1["1 · Logging → slog<br/>v0.3.0"]
   P1 --> P2["2 · Enforcement kit<br/>v0.4"]
-  P2 --> P3["3 · Seal the API<br/>v0.5"]
+  P2 --> P3["3 · Seal the API, profiles<br/>v0.5"]
   P3 --> P4["4 · Fill the gaps<br/>v0.6"]
   P4 --> P5["5 · Fleet migration<br/>v0.7"]
-  P5 --> P6["6 · Delete and split<br/>v1.0.0"]
+  P5 --> P6["6 · Delete, split modules<br/>v1.0.0"]
   P1 -. pilot possible .-> P7["7 · p3dx adoption"]
   P6 --> P7
 ~~~
@@ -32,10 +32,10 @@ flowchart LR
 | **0 Governance** | [ADR-0001](decisions/0001-slog-logging-api.md), [ADR-0002](decisions/0002-semver-distribution.md); one Go version across `go.mod`, CI and docs; `CHANGELOG.md`. | The documents agree with each other and with the code. | — |
 | **1 Logging → slog** | `platform/observability/log`; the zap bridge; every SDK internal on slog; dx-user-go migrated and lint-locked. | dx-user-go imports no zap; every service builds and passes its tests unchanged. | v0.3.0 |
 | **2 Enforcement kit** | A shared lint configuration for services (driver bans, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`); analyzers for rules lint cannot express; `apidiff` in CI. | Every service lints with the kit; unmigrated rules sit on ratchet lists. | v0.4 |
-| **3 Seal the API** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity). | `go doc` of every public package shows no third-party type outside the named escape hatches. | v0.5 |
+| **3 Seal the API, profiles** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity). Move conventions into **profiles** ([principle 9](principles.md#9-mechanism-in-the-core-conventions-in-profiles)): a DX profile with today's behaviour byte for byte, and a plain profile (plain JSON, RFC 9457 errors, a generic OpenID Connect authenticator). A "plain API on Postgres" quick-start. | `go doc` of every public package shows no third-party type outside the named escape hatches; a service on the plain profile never sees a URN or a DX type; DX services are unchanged. | v0.5 |
 | **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, storage, search, email, auditing, scheduling. | No `platform/` package imports a legacy package. | v0.6 |
 | **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
-| **6 Delete and split** | Delete the legacy tree. Split modules: the SDK, the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release. | **v1.0.0** |
+| **6 Delete and split modules** | Delete the legacy tree. Split modules: the core, one module per heavy driver (object storage, search, messaging, cache, identity provider), the DX profile with the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release; a plain API-on-Postgres service's `go.mod` lists only the core's dependencies. | **v1.0.0** |
 | **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`. | p3dx on v1; the standard `log` package gone from it. | — |
 
 ## Phase 1 status
