@@ -60,8 +60,8 @@ Rules for the `dev-next` line:
 
 | Repository | `dev-next` contains |
 |---|---|
-| dx-common-go | `platform/observability/log` (slog), the zap bridge, `App.Logger`, correlation at every boundary, lint rules ([Logging](logging.md)) |
-| dx-user-go | migrated to slog, no zap import, lint-locked |
+| dx-common-go | Phase 1: `log/slog` logging ([Logging](logging.md)). Phase 2: the [enforcement kit](enforcement-kit.md). Phase 3: the sealed [public API](public-api.md), [the stack](stack.md) with profiles, [response styles](response-styles.md), object storage and search, and the [quick start](quickstart.md) |
+| dx-user-go | migrated to slog, no zap import, on the enforcement kit, built against the sealed API |
 | other services | none yet: each gets a `dev-next` when its migration starts ([Roadmap](roadmap.md)) |
 
 ## Building a service against `dev-next`
@@ -91,4 +91,7 @@ ln -sfn dx-common-go-next worktrees/dx-common-go   # so ../dx-common-go resolves
 - [Logging](logging.md): `log/slog` and the pipeline behind it.
 - [Enforcement kit](enforcement-kit.md): the lint configuration and analyzers every service runs.
 - [Migrating from zap to slog](migrate-zap-to-slog.md): the recipe for a service.
-- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md) · [ADR-0003 enforcement kit](decisions/0003-enforcement-kit.md)
+- [Quick start](quickstart.md): a JSON API on PostgreSQL in about 90 lines.
+- [The stack](stack.md): profiles, components, and how `config.yaml` decides what runs.
+- [Response styles](response-styles.md): `dx`, `plain`, or your own envelope.
+- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md) · [ADR-0003 enforcement kit](decisions/0003-enforcement-kit.md) · [ADR-0004 the stack](decisions/0004-stack.md)

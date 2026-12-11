@@ -32,8 +32,8 @@ flowchart LR
 | **0 Governance** | [ADR-0001](decisions/0001-slog-logging-api.md), [ADR-0002](decisions/0002-semver-distribution.md); one Go version across `go.mod`, CI and docs; `CHANGELOG.md`. | The documents agree with each other and with the code. | — |
 | **1 Logging → slog** | `platform/observability/log`; the zap bridge; every SDK internal on slog; dx-user-go migrated and lint-locked. | dx-user-go imports no zap; every service builds and passes its tests unchanged. | v0.3.0 |
 | **2 Enforcement kit** | A shared lint configuration for services (driver bans, `sloglint`, `forbidigo` on `fmt.Print*` and `os.Getenv`); analyzers for rules lint cannot express; `apidiff` in CI. | dx-user-go lints with the kit, its unmigrated files on a ratchet list; every other service is measured by `fleet-check --lint` and adopts the kit in Phase 5 (scope decided 2026-12-10). | v0.4 |
-| **3 Seal the API, profiles** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity). Move conventions into **profiles** ([principle 9](principles.md#9-mechanism-in-the-core-conventions-in-profiles)): a DX profile with today's behaviour byte for byte, and a plain profile (plain JSON, RFC 9457 errors, a generic OpenID Connect authenticator). A "plain API on Postgres" quick-start. | `go doc` of every public package shows no third-party type outside the named escape hatches; a service on the plain profile never sees a URN or a DX type; DX services are unchanged. | v0.5 |
-| **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, storage, search, email, auditing, scheduling. | No `platform/` package imports a legacy package. | v0.6 |
+| **3 Seal the API, profiles** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity) through [the stack](stack.md); interfaces for object storage and search. Move conventions into **profiles** ([principle 9](principles.md#9-mechanism-in-the-core-conventions-in-profiles)): a DX profile with today's behaviour byte for byte, and a plain profile (plain JSON, RFC 9457 errors, a generic OpenID Connect authenticator). A "plain API on Postgres" quick-start. | `go doc` of every public package shows no third-party type outside the named escape hatches; a service on the plain profile never sees a URN or a DX type; DX services are unchanged. | v0.5 |
+| **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, email, auditing, scheduling (storage and search moved to Phase 3). | No `platform/` package imports a legacy package. | v0.6 |
 | **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
 | **6 Delete and split modules** | Delete the legacy tree. Split modules: the core, one module per heavy driver (object storage, search, messaging, cache, identity provider), the DX profile with the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release; a plain API-on-Postgres service's `go.mod` lists only the core's dependencies. | **v1.0.0** |
 | **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`. | p3dx on v1; the standard `log` package gone from it. | — |
@@ -85,4 +85,22 @@ findings, mostly one per import line):
 
 Found while measuring: bootstrap has no TLS listener, so the dataplane proxy's mutual-TLS server has no SDK home yet
 (a Phase 4 gap).
+
+## Phase 3 status
+
+Phase 3 is built as two feature branches: seal the API, then [the stack](stack.md), which combines profiles,
+bootstrap owning every dependency (with the shutdown and startup-stage work decided on 2026-12-11) and the
+[quick start](quickstart.md).
+
+| Item | State |
+|---|---|
+| Seal the API | Done on `dev-next`. The [public API](public-api.md) under `platform/` shows third-party types only in four named escape hatches and in deprecated symbols, checked in CI by `apiguard` against `api-escape-hatches.txt`. Leaks fixed: the SQL port's tracer option, the logging package's gRPC helper, the OpenAPI manifest compiler, the rate-limit metric. |
+| Profiles (DX, plain), the stack | Done on `dev-next` ([ADR-0004](decisions/0004-stack.md)): kinds, drivers and profiles; `config.yaml` decides what runs; [response styles](response-styles.md) `dx`, `plain`, `envelope`. |
+| Bootstrap owns database, events, cache, storage, search, identity; ordered startup; one shutdown budget | Done on `dev-next`: components start in dependency order, each in readiness, closed in reverse; one shutdown time limit with a drain delay; gRPC drains beside HTTP. |
+| Object storage and search interfaces | Done on `dev-next` (moved from Phase 4), each with an in-memory version and a shared test suite. |
+| "Plain API on Postgres" quick-start | Written: [Quick start](quickstart.md), and `examples/quickstart`. |
+| Default profile | Open: as built, a service without a profile runs exactly as before. |
+
+Moving the driver packages under `internal/` waits for Phase 5: some services still import them directly. Until
+then, bootstrap building them (this phase) and the kit's import rules keep new code off them.
 
