@@ -142,6 +142,7 @@ It also checks every enabled component's settings block and reports what is miss
 |---|---|---|
 | For | Any JSON API | Services of the DX platform |
 | On by default | database (postgres), api (plain) | database (postgres), identity (dx), api (dx) |
+| A service with no database | writes `database: off` under `stack:` | writes `database: off` under `stack:` |
 | Responses | The result itself; errors as RFC 9457 problem details | The DX envelope and `urn:dx` errors, unchanged |
 | Login (`identity`) | `oidc` or `keycloak`: tokens from any OpenID Connect provider | `dx`: DX gateway headers, workload identity, Keycloak tokens |
 
@@ -161,6 +162,10 @@ The `memory` drivers keep everything inside the process. They suit tests and dem
 shared between copies of the service, and nothing survives a restart.
 
 ## Your own profile
+
+Services that differ only in which components they use share one profile: each one's `stack:` block says what it
+runs. A profile of your own is for different conventions: another way to check who is calling, another response
+format, another set of drivers to choose from.
 
 A profile is a value. Start from a built-in one and change what differs:
 
