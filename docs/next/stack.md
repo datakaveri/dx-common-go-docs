@@ -77,7 +77,7 @@ stack:
 
 ```go
 Wire: func(ctx context.Context, app *bootstrap.App[Config]) (http.Handler, error) {
-	repo := dxsql.NewRepo[order](app.DB, dxsql.WithTable[order]("orders")) // database
+	repo := dxsql.NewRepo[order](app.Database(), dxsql.WithTable[order]("orders")) // dxsql.DB
 	cache := app.Cache().Namespace("orders")                               // cache.Cache
 	files := app.Storage()                                                 // storage.Store
 	index := app.Search().Index("orders")                                  // search.Index
@@ -89,6 +89,9 @@ Wire: func(ctx context.Context, app *bootstrap.App[Config]) (http.Handler, error
 
 `RouterSpec{App: app}` gives the router the application's health checks, its login check (the `identity`
 component) and its response style (the `api` component).
+
+`app.DB` is the same database as `app.Database()`, but it is `nil` when the database is off, so a mistake shows
+only at the first query. Prefer `app.Database()`.
 
 If the code asks for a kind that is off, the application does not start, and the error says how to turn it on:
 

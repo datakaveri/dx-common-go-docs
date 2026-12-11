@@ -77,7 +77,7 @@ func main() {
 			return bootstrap.Deps{Migrations: bootstrap.Migrations(migrations, "migrations", "schema_migrations_quickstart")}
 		},
 		Wire: func(_ context.Context, app *bootstrap.App[Config]) (http.Handler, error) {
-			notes := dxsql.NewRepo[note](app.DB, dxsql.WithTable[note]("notes"))
+			notes := dxsql.NewRepo[note](app.Database(), dxsql.WithTable[note]("notes"))
 			api := &api{notes: notes}
 			return httpx.NewRouter(httpx.RouterSpec{Base: "/api", App: app},
 				httpx.Routes("/notes",
@@ -122,7 +122,7 @@ What each part does:
 - **`Deps.Migrations`** hands the embedded SQL files to the SDK, which applies the ones not yet applied, in order,
   and records them in the table `schema_migrations_quickstart`.
 - **`Wire`** runs once at start-up, after the database is connected. It builds the handlers and returns the router.
-  `app.DB` is the connection pool.
+  `app.Database()` is the connection pool.
 - **`dxsql.NewRepo`** gives typed access to one table: the struct's `db` tags name the columns.
 - **`httpx.Handle`** turns a function `func(ctx, Input) (Output, error)` into an HTTP handler. The SDK fills the
   input from the request body, the path (`path:"id"`) and the query string (`query:"q"`), and writes the output as
