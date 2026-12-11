@@ -94,10 +94,10 @@ bootstrap owning every dependency (with the shutdown and startup-stage work deci
 
 | Item | State |
 |---|---|
-| Seal the API | Built on `feat/seal-api`. The [public API](public-api.md) under `platform/` shows third-party types only in four named escape hatches and in deprecated symbols, checked in CI by `apiguard` against `api-escape-hatches.txt`. Leaks fixed: the SQL port's tracer option, the logging package's gRPC helper, the OpenAPI manifest compiler, the rate-limit metric. |
-| Profiles (DX, plain), the stack | Built on `feat/stack` ([ADR-0004](decisions/0004-stack.md)): kinds, drivers and profiles; `config.yaml` decides what runs; [response styles](response-styles.md) `dx`, `plain`, `envelope`. |
-| Bootstrap owns database, events, cache, storage, search, identity; ordered startup; one shutdown budget | Built on `feat/stack`: components start in dependency order, each in readiness, closed in reverse; one shutdown time limit with a drain delay; gRPC drains beside HTTP. |
-| Object storage and search interfaces | Built on `feat/stack` (moved from Phase 4), each with an in-memory version and a shared test suite. |
+| Seal the API | Done on `dev-next`. The [public API](public-api.md) under `platform/` shows third-party types only in four named escape hatches and in deprecated symbols, checked in CI by `apiguard` against `api-escape-hatches.txt`. Leaks fixed: the SQL port's tracer option, the logging package's gRPC helper, the OpenAPI manifest compiler, the rate-limit metric. |
+| Profiles (DX, plain), the stack | Done on `dev-next` ([ADR-0004](decisions/0004-stack.md)): kinds, drivers and profiles; `config.yaml` decides what runs; [response styles](response-styles.md) `dx`, `plain`, `envelope`. |
+| Bootstrap owns database, events, cache, storage, search, identity; ordered startup; one shutdown budget | Done on `dev-next`: components start in dependency order, each in readiness, closed in reverse; one shutdown time limit with a drain delay; gRPC drains beside HTTP. |
+| Object storage and search interfaces | Done on `dev-next` (moved from Phase 4), each with an in-memory version and a shared test suite. |
 | "Plain API on Postgres" quick-start | Written: [Quick start](quickstart.md), and `examples/quickstart`. |
 | Default profile | Open: as built, a service without a profile runs exactly as before. |
 

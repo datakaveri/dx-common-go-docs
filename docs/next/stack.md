@@ -91,7 +91,7 @@ Wire: func(ctx context.Context, app *bootstrap.App[Config]) (http.Handler, error
 component) and its response style (the `api` component).
 
 `app.DB` is the same database as `app.Database()`, but it is `nil` when the database is off, so a mistake shows
-only at the first query. Prefer `app.Database()`.
+only at the first query. Prefer `app.Database()`, and `app.Transactions()` over `app.Tx` for the same reason.
 
 If the code asks for a kind that is off, the application does not start, and the error says how to turn it on:
 

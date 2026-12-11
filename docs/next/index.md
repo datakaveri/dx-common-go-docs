@@ -60,8 +60,8 @@ Rules for the `dev-next` line:
 
 | Repository | `dev-next` contains |
 |---|---|
-| dx-common-go | `platform/observability/log` (slog), the zap bridge, `App.Logger`, correlation at every boundary, lint rules ([Logging](logging.md)) |
-| dx-user-go | migrated to slog, no zap import, lint-locked |
+| dx-common-go | Phase 1: `log/slog` logging ([Logging](logging.md)). Phase 2: the [enforcement kit](enforcement-kit.md). Phase 3: the sealed [public API](public-api.md), [the stack](stack.md) with profiles, [response styles](response-styles.md), object storage and search, and the [quick start](quickstart.md) |
+| dx-user-go | migrated to slog, no zap import, on the enforcement kit, built against the sealed API |
 | other services | none yet: each gets a `dev-next` when its migration starts ([Roadmap](roadmap.md)) |
 
 ## Building a service against `dev-next`
