@@ -86,3 +86,18 @@ findings, mostly one per import line):
 Found while measuring: bootstrap has no TLS listener, so the dataplane proxy's mutual-TLS server has no SDK home yet
 (a Phase 4 gap).
 
+## Phase 3 status
+
+Phase 3 is built as four feature branches, one at a time: seal the API, profiles, bootstrap owns every dependency
+(with the shutdown and startup-stage work decided on 2026-12-11), and the "plain API on Postgres" quick-start.
+
+| Item | State |
+|---|---|
+| Seal the API | Built on `feat/seal-api`. The [public API](public-api.md) under `platform/` shows third-party types only in four named escape hatches and in deprecated symbols, checked in CI by `apiguard` against `api-escape-hatches.txt`. Leaks fixed: the SQL port's tracer option, the logging package's gRPC helper, the OpenAPI manifest compiler, the rate-limit metric. |
+| Profiles (DX, plain) | Next. |
+| Bootstrap owns events, cache, storage, search, identity; ordered startup stages; one shutdown budget | Open. |
+| "Plain API on Postgres" quick-start | Open. |
+
+Moving the driver packages under `internal/` waits for Phase 5: some services still import them directly. Until
+then, bootstrap building them (this phase) and the kit's import rules keep new code off them.
+

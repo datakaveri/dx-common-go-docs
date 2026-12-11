@@ -63,6 +63,7 @@ const sidebars: SidebarsConfig = {
         'next/logging',
         'next/migrate-zap-to-slog',
         'next/enforcement-kit',
+        'next/public-api',
         {
           type: 'category',
           label: 'Decisions',
