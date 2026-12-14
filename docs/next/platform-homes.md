@@ -1,0 +1,90 @@
+---
+title: Where the legacy packages went
+description: Phase 4 gives every job that still needed a legacy package a home under platform/. This page maps each old import to its new one and says what a service has to change (today, nothing).
+---
+
+# Where the legacy packages went
+
+:::caution[Next-gen SDK: in development on `dev-next`]
+This page describes dx-common-go's `dev-next` branch, not `dev`. Services on `dev` still use the APIs in the rest of
+this site. See [Next-gen SDK](index.md) for what `dev-next` is and how to build against it.
+:::
+
+dx-common-go has two generations of packages: the **legacy** tree (`metrics`, `scheduler`, `auditing`,
+`grpc/client`, …, from before `platform/`) and **`platform/`**, the API services are meant to use. Until Phase 4,
+some jobs could only be done with a legacy package, and `platform/` itself was built on some of them. Phase 4
+([roadmap](roadmap.md)) ends both:
+
+- **Every job has a platform home.** Metrics, migrations, event consumers, outgoing gRPC calls, e-mail, auditing,
+  periodic jobs and an HTTPS listener are now in `platform/`.
+- **`platform/` no longer imports anything from the legacy tree**, directly or indirectly. The legacy packages it
+  was built on moved into `internal/` (a Go folder only the SDK itself may import).
+
+**What a service has to change: nothing, today.** Every old import path still works. Where a package moved, its
+old path keeps a small generated file, `forward.go`, that re-exports every name. A type is re-exported as an
+*alias* (a second name for the same type, not a copy), so a value made with the old name can be passed to code
+that uses the new one and back. The forwarding files are deleted in Phase 6, after every service has moved
+([Phase 5](roadmap.md)).
+
+## Same API, new path
+
+For these, changing the import path is the whole migration. The 18 services that import `metrics`, `mtls` or `trust`
+have done it on their `dev-next` branches.
+
+| Old import | New import | Note |
+|---|---|---|
+| `metrics` | `platform/observability/metrics` | Services call only `Handler()`, which both packages have; both serve the same registry. The new package adds `NewCounter`, `NewGauge`, `NewHistogram`. |
+| `mtls` | `platform/security/mtls` | Moved unchanged; the old path forwards. |
+| `trust` | `platform/security/trust` | Moved unchanged; the old path forwards. |
+| `scheduler` | `platform/schedule` | Moved; the old path forwards. The new `WithSingleton` also accepts any `Locker` (below). |
+
+## New home, new shape
+
+These have a platform version whose API is smaller or different. Each was tested against the old package to show
+it sends the same bytes.
+
+| Old package | Platform home | What changes for the caller |
+|---|---|---|
+| `database/postgres/migrate` | `platform/database/migrate` | `Run(ctx, cfg, fsys, dir, logger)` takes a context and a `*slog.Logger`. Services that set `bootstrap.Spec.Migrations` change nothing. |
+| `messaging` consumers | `platform/events`: `events.Subscribe` with `Queue`, `Bind`, `From` | A consumer attaches to an existing queue and exchange instead of the `<group>.<topic>` queue. See [Existing message contracts](decisions/0005-existing-message-contracts.md). |
+| `grpc/client` | `platform/grpc/client` | `Dial(cfg, opts...)`; `WithWorkload(signer, audience)` adds this service's workload credential to every call; the caller's request id travels as `x-request-id`. Same config keys. `platform/grpc.WithSubject(ctx, subject)` names the end user a call is made for. |
+| `notify/email` | `platform/email` | `email.New(cfg, bus, source, log)`; `Send`/`SendAsync` for messages, `SendTemplate` for the control plane's template requests. Same exchange, routing key, body and message id. |
+| `auditing` | `platform/audit` | `Record`, `Middleware`, `SetAction`, `Publisher`. Same JSON record, including the field spellings the audit consumer expects. |
+| `scheduler` with `WithSingleton(pool)` | `platform/schedule` with `WithSingleton(app.Transactions())` | Any `Locker`. The PostgreSQL lock uses the same key, so old and new replicas still exclude each other during a rolling deploy. |
+| Prometheus, directly | `platform/observability/metrics` | `Handler()`, `NewCounter`, `NewGauge`, `NewHistogram`: a service records its own metrics without importing Prometheus. |
+| hand-built `http.Server` with TLS | bootstrap's `server.tls` block | `cert_file`, `key_file`, `client_ca_file`, `min_version` in `config.yaml`. With `client_ca_file`, a client certificate is required (mutual TLS). A rotated certificate is read again without a restart. |
+
+## Moved inside the SDK
+
+`platform/` was built on these. They moved into `internal/` and their old paths forward, so they keep working for
+services that import them. Their public replacements are the platform packages services already use (for example
+`platform/errors` for `errors`, `platform/observability/log` for `logging`).
+
+`auth`, `auth/jwt`, `auth/resolver`, `errors`, `logging`, `messaging/rabbitmq`, `resilience`, `observability`,
+`transport/headers`, `transport/clientip`, `database/elasticsearch/client`, `storage/s3`, `grpc/authzpb`.
+
+`apidiff` (the tool that lists public API changes) reports each moved type as "changed from T to internal/…T".
+That is how it shows an alias. No name was removed and no function's parameters changed.
+
+## Still without a platform home
+
+Services still import these legacy packages, and `platform/` has no replacement yet. Phase 5 adds them as the
+services that use them migrate:
+
+- `openapi` (request validation against an OpenAPI document)
+- `request`, `response`, `database/postgres/query` (the list-endpoint parser and SQL builder). The platform's
+  `filter` and `paging` packages cover the same ground, but not with the same query parameters. For example, the
+  temporal end parameter is `endtime` in the old parser and `endTime` in the new one. Moving an endpoint therefore
+  changes what clients may send, and is decided per service.
+- `middleware`, `health`, `httpserver` (gin-era HTTP)
+- `cache`, `database/redis`
+- the Elasticsearch query builders
+- `auth/fga` (the fine-grained authorization client)
+
+## How it was checked
+
+- `go list -deps ./platform/...` lists no legacy package.
+- Every service builds and passes its tests against the branch without changes.
+- E-mail, auditing and the bus were each tested against the old package: same exchange, routing key, body and
+  message properties.
+- The bus was also tested against a real RabbitMQ.
