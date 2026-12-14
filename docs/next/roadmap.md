@@ -104,3 +104,23 @@ bootstrap owning every dependency (with the shutdown and startup-stage work deci
 Moving the driver packages under `internal/` waits for Phase 5: some services still import them directly. Until
 then, bootstrap building them (this phase) and the kit's import rules keep new code off them.
 
+## Phase 4 status
+
+Phase 4 was built as four feature branches, in the owner's order (2026-12-14): cut the platform's own legacy
+imports, the event consumer runner, outgoing calls (gRPC, e-mail, auditing), then operations (metrics, migrations,
+scheduling, the TLS listener). [Where the legacy packages went](platform-homes.md) maps each old import to its new
+home.
+
+| Item | State |
+|---|---|
+| Exit criterion: no `platform/` package imports a legacy package | Met on `dev-next`. The legacy packages `platform/` was built on moved into `internal/`; their old paths forward. |
+| Metrics, migrations | Done: `platform/observability/metrics`, `platform/database/migrate`. |
+| Consumer runner | Done: `events.Subscribe` with `Queue`, `Bind`, `From`; existing message formats carried unchanged ([ADR-0005](decisions/0005-existing-message-contracts.md)). |
+| gRPC client, e-mail, auditing | Done: `platform/grpc/client`, `platform/email`, `platform/audit`, each tested against the old package for the same bytes on the wire. |
+| Scheduling | Done: `platform/schedule`, with a PostgreSQL lock from `App.Transactions()`. |
+| TLS listener | Done: `server.tls` in bootstrap (HTTPS, mutual TLS, certificate reload). |
+| Fleet | All services build and pass their tests against the branch unchanged. The 18 that used `metrics`, `mtls` or `trust` import the new paths on their `dev-next` branches. |
+
+Some legacy packages still have no platform home: OpenAPI validation, the list-endpoint parser, gin-era HTTP
+middleware, the cache packages, the Elasticsearch query builders and fine-grained authorization. They are added in
+Phase 5, together with the services that use them.
