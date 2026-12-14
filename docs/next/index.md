@@ -60,8 +60,8 @@ Rules for the `dev-next` line:
 
 | Repository | `dev-next` contains |
 |---|---|
-| dx-common-go | Phase 1: `log/slog` logging ([Logging](logging.md)). Phase 2: the [enforcement kit](enforcement-kit.md). Phase 3: the sealed [public API](public-api.md), [the stack](stack.md) with profiles, [response styles](response-styles.md), object storage and search, and the [quick start](quickstart.md). Phase 4: a [platform home](platform-homes.md) for every job that needed a legacy package |
-| dx-user-go | migrated to slog, no zap import, on the enforcement kit, built against the sealed API |
+| dx-common-go | Phase 1: `log/slog` logging ([Logging](logging.md)). Phase 2: the [enforcement kit](enforcement-kit.md). Phase 3: the sealed [public API](public-api.md), [the stack](stack.md) with profiles, [response styles](response-styles.md), object storage and search, and the [quick start](quickstart.md). Phase 4: a [platform home](platform-homes.md) for every job that needed a legacy package. Phase 5 (started): [aliases and allowed names](list-endpoints.md) for list endpoints |
+| dx-user-go | migrated to slog, no zap import, on the enforcement kit, built against the sealed API; every list endpoint on `platform/filter` with its existing contract ([ADR-0006](decisions/0006-existing-list-contracts.md)) |
 | other services | none yet: each gets a `dev-next` when its migration starts ([Roadmap](roadmap.md)) |
 
 ## Building a service against `dev-next`
@@ -95,4 +95,5 @@ ln -sfn dx-common-go-next worktrees/dx-common-go   # so ../dx-common-go resolves
 - [The stack](stack.md): profiles, components, and how `config.yaml` decides what runs.
 - [Response styles](response-styles.md): `dx`, `plain`, or your own envelope.
 - [Where the legacy packages went](platform-homes.md): each old import and its platform home.
-- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md) · [ADR-0003 enforcement kit](decisions/0003-enforcement-kit.md) · [ADR-0004 the stack](decisions/0004-stack.md) · [ADR-0005 existing message contracts](decisions/0005-existing-message-contracts.md)
+- [Moving a list endpoint without breaking its clients](list-endpoints.md): aliases, allowed names, parity tests.
+- Decisions: [ADR-0001 slog](decisions/0001-slog-logging-api.md) · [ADR-0002 semver](decisions/0002-semver-distribution.md) · [ADR-0003 enforcement kit](decisions/0003-enforcement-kit.md) · [ADR-0004 the stack](decisions/0004-stack.md) · [ADR-0005 existing message contracts](decisions/0005-existing-message-contracts.md) · [ADR-0006 existing list contracts](decisions/0006-existing-list-contracts.md)

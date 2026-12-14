@@ -68,6 +68,7 @@ const sidebars: SidebarsConfig = {
         'next/stack',
         'next/response-styles',
         'next/platform-homes',
+        'next/list-endpoints',
         {
           type: 'category',
           label: 'Decisions',
@@ -77,6 +78,7 @@ const sidebars: SidebarsConfig = {
             'next/decisions/enforcement-kit',
             'next/decisions/stack',
             'next/decisions/existing-message-contracts',
+            'next/decisions/existing-list-contracts',
           ],
         },
       ],
