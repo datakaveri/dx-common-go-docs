@@ -124,3 +124,16 @@ home.
 Some legacy packages still have no platform home: OpenAPI validation, the list-endpoint parser, gin-era HTTP
 middleware, the cache packages, the Elasticsearch query builders and fine-grained authorization. They are added in
 Phase 5, together with the services that use them.
+
+## Phase 5 status
+
+Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
+
+| Item | State |
+|---|---|
+| Same-API import moves | Done: the 18 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. |
+| dx-user-go list endpoints | Done: every list endpoint is on `platform/filter`, `platform/paging` and `dxsql`, with no request that worked before turned into an error ([ADR-0006](decisions/0006-existing-list-contracts.md), [how](list-endpoints.md)). Each move has a parity test against the legacy code. |
+| SDK additions for it | Done: `filter.Spec.Alias`, `Spec.Allow`, `filter.Request.Without`, `dxsql.OrderBy` (all additions; every service still builds and passes its tests). |
+| Logging in the other services (zap → slog) | Open. |
+| dx-gateway-go off gin; the SADx services onto bootstrap | Open. |
+| Platform homes for OpenAPI validation, HTTP middleware, health, cache, Redis, the Elasticsearch query builders, fine-grained authorization | Open. |
