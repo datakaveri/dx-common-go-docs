@@ -71,7 +71,6 @@ That is how it shows an alias. No name was removed and no function's parameters 
 Services still import these legacy packages, and `platform/` has no replacement yet. Phase 5 adds them as the
 services that use them migrate:
 
-- `openapi` (request validation against an OpenAPI document)
 - `request`, `response`, `database/postgres/query` (the list-endpoint parser and SQL builder). The platform's
   `filter` and `paging` packages cover the same ground, but not with the same query parameters. For example, the
   temporal end parameter is `endtime` in the old parser and `endTime` in the new one. Moving an endpoint therefore
@@ -80,6 +79,13 @@ services that use them migrate:
 - `cache`, `database/redis`
 - the Elasticsearch query builders
 - `auth/fga` (the fine-grained authorization client)
+
+Since then, Phase 5 has added:
+
+- [`platform/http/openapi`](openapi.md) for the legacy `openapi` package (serving an OpenAPI document and checking
+  requests against it).
+- [Aliases and allowed names](list-endpoints.md) in `platform/filter`, so list endpoints can leave `request`,
+  `response` and `database/postgres/query` without changing what clients may send.
 
 ## How it was checked
 

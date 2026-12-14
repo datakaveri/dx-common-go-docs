@@ -69,6 +69,7 @@ const sidebars: SidebarsConfig = {
         'next/response-styles',
         'next/platform-homes',
         'next/list-endpoints',
+        'next/openapi',
         {
           type: 'category',
           label: 'Decisions',

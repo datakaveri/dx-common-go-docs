@@ -136,4 +136,5 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 | SDK additions for it | Done: `filter.Spec.Alias`, `Spec.Allow`, `filter.Request.Without`, `dxsql.OrderBy` (all additions; every service still builds and passes its tests). |
 | Logging in the other services (zap → slog) | Open. |
 | dx-gateway-go off gin; the SADx services onto bootstrap | Open. |
-| Platform homes for OpenAPI validation, HTTP middleware, health, cache, Redis, the Elasticsearch query builders, fine-grained authorization | Open. |
+| Platform home for OpenAPI | Done: [`platform/http/openapi`](openapi.md). The router serves the document and checks requests; a refusal has the same bytes as before (parity-tested). dx-user-go uses it and no longer imports the OpenAPI library or the legacy `openapi` package. |
+| Platform homes for fine-grained authorization, the Elasticsearch query builders, HTTP middleware, health, Redis | Open, in that order. |
