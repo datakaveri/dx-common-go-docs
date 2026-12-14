@@ -40,7 +40,11 @@ infrastructure an application runs on, and the person who deploys it has to be a
    (RFC 9457 errors) or `envelope` (configured fields and key names).
 7. Object storage (`platform/storage`) and search (`platform/search`) get their SDK interfaces in this phase, so
    the stack can offer them.
-8. A service that names no profile runs exactly as before. Whether a profile becomes the default is still open.
+8. **There is no default profile** (decided 2026-12-14). A service that uses the stack names its profile in code; a
+   service that names none runs exactly as before.
+9. **The SDK ships two profiles, `plain` and `dx`.** A project with conventions of its own defines its profile in
+   its own code, starting from `plain`. p3dx will do this when it adopts the SDK: PostgreSQL, RabbitMQ, Keycloak
+   login and its `{status, error, message}` envelope.
 
 ## Consequences
 

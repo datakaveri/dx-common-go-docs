@@ -36,7 +36,7 @@ flowchart LR
 | **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, email, auditing, scheduling (storage and search moved to Phase 3). | No `platform/` package imports a legacy package. | v0.6 |
 | **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
 | **6 Delete and split modules** | Delete the legacy tree. Split modules: the core, one module per heavy driver (object storage, search, messaging, cache, identity provider), the DX profile with the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release; a plain API-on-Postgres service's `go.mod` lists only the core's dependencies. | **v1.0.0** |
-| **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`. | p3dx on v1; the standard `log` package gone from it. | — |
+| **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`; p3dx's own profile, built from `plain` in p3dx's code. | p3dx on v1; the standard `log` package gone from it. | — |
 
 ## Phase 1 status
 
@@ -99,7 +99,7 @@ bootstrap owning every dependency (with the shutdown and startup-stage work deci
 | Bootstrap owns database, events, cache, storage, search, identity; ordered startup; one shutdown budget | Done on `dev-next`: components start in dependency order, each in readiness, closed in reverse; one shutdown time limit with a drain delay; gRPC drains beside HTTP. |
 | Object storage and search interfaces | Done on `dev-next` (moved from Phase 4), each with an in-memory version and a shared test suite. |
 | "Plain API on Postgres" quick-start | Written: [Quick start](quickstart.md), and `examples/quickstart`. |
-| Default profile | Open: as built, a service without a profile runs exactly as before. |
+| Default profile | Decided: none. A service names its profile; one without a profile runs exactly as before. |
 
 Moving the driver packages under `internal/` waits for Phase 5: some services still import them directly. Until
 then, bootstrap building them (this phase) and the kit's import rules keep new code off them.
