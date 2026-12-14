@@ -32,10 +32,14 @@ The code names a profile once:
 ```go
 bootstrap.Run(bootstrap.Spec[Config]{
 	Name:    "orders",
-	Profile: profile.Plain(),
+	Profile: profile.Plain().With(redisdriver.Redis, s3driver.MinIO, elasticdriver.Elasticsearch),
 	Wire:    wire,
 })
 ```
+
+`With` adds the [opt-in drivers](#opt-in-drivers) this service may use: Redis, MinIO and Elasticsearch have large
+client libraries, so a service links only the ones it adds. A service that needs none of them writes
+`profile.Plain()` alone.
 
 The configuration file says what runs. The `stack:` block turns a kind on, off, or to another driver:
 
@@ -90,6 +94,15 @@ Wire: func(ctx context.Context, app *bootstrap.App[Config]) (http.Handler, error
 `RouterSpec{App: app}` gives the router the application's health checks, its login check (the `identity`
 component) and its response style (the `api` component).
 
+With the `dx` identity driver, the component's value is a `*profile.DXAuth`. Its `Authenticator()` is the check the
+router uses; its `Workload()` is the workload verifier, for a gRPC server that must check callers the same way:
+
+```go
+verifier := bootstrap.Use[*profile.DXAuth](app, stack.Identity).Workload() // nil when enforcement is "off"
+```
+
+The `dx` driver refuses to start while `workload_verifier.enforcement` is unset: an unset value never means "off".
+
 `app.DB` is the same database as `app.Database()`, but it is `nil` when the database is off, so a mistake shows
 only at the first query. Prefer `app.Database()`, and `app.Transactions()` over `app.Tx` for the same reason.
 
@@ -136,7 +149,7 @@ KIND       DRIVER                                CHOSEN BY  START WAVE  ALSO AVA
 database   postgres (PostgreSQL)                 profile    1
 cache      redis (Redis)                         config     1           memory
 events     rabbitmq (RabbitMQ)                   config     1           memory
-storage    minio (MinIO)                         config     1           memory, s3
+storage    minio (MinIO)                         config     1           memory, s3 (opt-in)
 search     elasticsearch (Elasticsearch)         config     1           memory
 identity   off                                                          keycloak, oidc
 api        plain (plain JSON, RFC 9457 errors)   profile    1           envelope
@@ -156,20 +169,49 @@ It also checks every enabled component's settings block and reports what is miss
 | Responses | The result itself; errors as RFC 9457 problem details | The DX envelope and `urn:dx` errors, unchanged |
 | Login (`identity`) | `oidc` or `keycloak`: tokens from any OpenID Connect provider | `dx`: DX gateway headers, workload identity, Keycloak tokens |
 
-Both offer the same infrastructure drivers:
+Both offer the same infrastructure drivers. Those marked *opt-in* are linked only into a service that adds them
+(see [Opt-in drivers](#opt-in-drivers)):
 
 | Kind | Drivers | Settings block |
 |---|---|---|
 | database | `postgres` | `postgres:` (`dsn`, pool sizes) |
-| cache | `redis`, `memory` | `redis:` (`addr`, `password`, `db`, …) |
+| cache | `memory`; `redis` *opt-in* | `redis:` (`addr`, `password`, `db`, …) |
 | events | `rabbitmq`, `memory` | `rabbitmq:` (`url` required, `exchange` defaults to the service name, …) |
-| storage | `minio`, `s3`, `memory` | `minio:` or `s3:` (`endpoint`, `region`, `access_key_id`, `secret_access_key`, `bucket` required, `use_ssl`, `force_path_style`) |
-| search | `elasticsearch`, `memory` | `elasticsearch:` (`addresses`, `username`, `password`, `api_key`, `index_prefix` defaults to the service name) |
+| storage | `memory`; `minio`, `s3` *opt-in* | `minio:` or `s3:` (`endpoint`, `region`, `access_key_id`, `secret_access_key`, `bucket` required, `use_ssl`, `force_path_style`) |
+| search | `memory`; `elasticsearch` *opt-in* | `elasticsearch:` (`addresses`, `username`, `password`, `api_key`, `index_prefix` defaults to the service name) |
 | identity | `oidc`, `keycloak` (plain); `dx` (dx) | `oidc:` or `keycloak:` (`jwks_url`, `issuer`, `audience`); `auth:` for `dx` |
 | api | `plain`, `envelope` (plain); `dx` (dx) | `api:`, see [Response styles](response-styles.md) |
 
 The `memory` drivers keep everything inside the process. They suit tests and demos, not production: nothing is
 shared between copies of the service, and nothing survives a restart.
+
+### Opt-in drivers
+
+The Redis, S3 and Elasticsearch client libraries are large. If the `profile` package linked them, every service on
+a profile would carry about 33 MB of code it might never call: dx-user-go, which uses only PostgreSQL, grew from
+55 MB to 89 MB. So these drivers live in packages of their own, and a service adds the ones it uses in `main`:
+
+| Driver | Package and value | Adds to the binary |
+|---|---|---|
+| `redis` | `platform/profile/redisdriver`: `redisdriver.Redis` | about 5 MB |
+| `minio`, `s3` | `platform/profile/s3driver`: `s3driver.MinIO`, `s3driver.S3` | about 10 MB |
+| `elasticsearch` | `platform/profile/elasticdriver`: `elasticdriver.Elasticsearch` | about 17 MB |
+
+```go
+Profile: profile.DX().With(s3driver.MinIO, s3driver.S3), // MinIO locally, S3 in the cloud: config.yaml picks
+```
+
+Once a driver is added, switching to it or away from it is a change to `config.yaml` again. The profiles still
+know the opt-in drivers by name: `dx stack` lists them as `redis (opt-in)`, and a configuration that turns one on
+without adding it stops the start-up with what to do:
+
+```text
+orders: stack: stack.search: "elasticsearch" is a search driver this service does not link in; import
+"github.com/datakaveri/dx-common-go/platform/profile/elasticdriver" and add it to the profile in main, for
+example profile.DX().With(elasticdriver.Elasticsearch)
+```
+
+RabbitMQ, PostgreSQL, the `memory` drivers, the login checks and the response styles are small and always linked.
 
 ## Your own profile
 
@@ -187,6 +229,7 @@ func Orders() stack.Profile {
 		Describe("our order services").
 		Enable(stack.API, "envelope").
 		Enable(stack.Identity, "keycloak").
+		With(s3driver.MinIO). // opt-in: add it before turning it on
 		Enable(stack.Storage, "minio")
 }
 ```
@@ -194,7 +237,8 @@ func Orders() stack.Profile {
 | Method | Does |
 |---|---|
 | `Named`, `Describe` | Give the profile its name and its one-line description. |
-| `With(drivers…)` | Offer more drivers (a new product, or a new kind). |
+| `With(drivers…)` | Offer more drivers (a new product, a new kind, or an [opt-in driver](#opt-in-drivers)). |
+| `Suggest(kind, driver, how)` | Name a driver the profile does not link, and how to add it: `dx stack` lists it as opt-in, and a configuration that asks for it is told `how`. |
 | `Enable(kind, driver)` | Turn a kind on by default, with that driver. |
 | `Optional(kind)` | Let the application start without it. |
 | `Disable(kind)` | Turn a kind off by default. |
