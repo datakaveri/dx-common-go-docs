@@ -145,6 +145,13 @@ Since then, Phase 5 has added:
 
   Tests run the old and new code side by side, on a real Redis and in memory: the same keys, stored values and
   rate-limit answers, the same behaviour with Redis down, and the one deliberate difference above.
+- Two packages moved without change. Their public functions and types use only the Go standard library, so they
+  belong in `platform/` as they are. The old paths forward, so changing the import path is the whole migration:
+
+  | Old import | New import | Note |
+  |---|---|---|
+  | `crypto/envelope` | `platform/security/envelope` | Encrypt-then-sign envelope for payloads between two parties (P-256). Same token format: a token sealed through one path opens through the other. |
+  | `storage/s3/sts` | `platform/storage/s3/sts` | Short-lived S3 credentials limited to a key prefix. Same policy and the same call to the credential service. |
 
 ## How it was checked
 
