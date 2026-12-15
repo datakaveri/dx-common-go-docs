@@ -138,4 +138,5 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 | dx-gateway-go off gin; the SADx services onto bootstrap | Open. |
 | Platform home for OpenAPI | Done: [`platform/http/openapi`](openapi.md). The router serves the document and checks requests; a refusal has the same bytes as before (parity-tested). dx-user-go uses it and no longer imports the OpenAPI library or the legacy `openapi` package. |
 | Platform homes for authorization (`auth/fga`) | Done: `platform/authz/policy` (the policy message) and `platform/authz/check` (`/v1/check`; its client deprecated in favour of AuthZEN), parity-tested against `auth/fga` ([where it went](platform-homes.md#still-without-a-platform-home)). |
-| Platform homes for the Elasticsearch query builders, HTTP middleware, health, Redis | Open, in that order. |
+| Platform home for the Elasticsearch packages | Done: `platform/search/elastic/{client,query,repository,mapping,indexing}`, for what the engine-neutral `platform/search` cannot express. The old paths forward; the client logs through `log/slog` ([where it went](platform-homes.md#still-without-a-platform-home)). |
+| Platform homes for HTTP middleware, health, Redis | Open, in that order. |

@@ -62,6 +62,7 @@ services that import them. Their public replacements are the platform packages s
 
 `auth`, `auth/jwt`, `auth/resolver`, `errors`, `logging`, `messaging/rabbitmq`, `resilience`, `observability`,
 `transport/headers`, `transport/clientip`, `database/elasticsearch/client`, `storage/s3`, `grpc/authzpb`.
+(`database/elasticsearch/client` moved again in Phase 5, to `platform/search/elastic/client`; see below.)
 
 `apidiff` (the tool that lists public API changes) reports each moved type as "changed from T to internal/…T".
 That is how it shows an alias. No name was removed and no function's parameters changed.
@@ -97,6 +98,23 @@ Since then, Phase 5 has added:
 
   A test compares the old and new types field by field, and sends the same check through both clients for eight
   kinds of answer: the same request goes out and the same decision is read.
+- A home for the Elasticsearch packages, under `platform/search/elastic`. Start with
+  [`platform/search`](stack.md): its `Query` (words, exact and range filters, sorting, paging) runs on Elasticsearch
+  in production and in memory in tests, and the service never names the engine. The packages below are for what
+  that `Query` cannot say, such as aggregations, geo filters, fuzzy matching, script updates and deep paging. Code
+  that uses them is tied to Elasticsearch, on purpose.
+
+  | Legacy package | Platform home | What it does |
+  |---|---|---|
+  | `database/elasticsearch/client` | `platform/search/elastic/client` | The connection, health check and raw request. |
+  | `database/elasticsearch/query` | `platform/search/elastic/query` | Builds Elasticsearch queries as Go values. |
+  | `database/elasticsearch/repository` | `platform/search/elastic/repository` | Runs queries and reads results into the service's types. |
+  | `database/elasticsearch/mapping` | `platform/search/elastic/mapping` | Index layouts, aliases and versioned reindexing. |
+  | `database/elasticsearch/indexing` | `platform/search/elastic/indexing` | Bulk writes, reindex, filling an index from a source. |
+
+  The code moved unchanged and the old paths forward to it, so the same values work with both. Two things differ:
+  the client's `Config.Logger` takes a `*slog.Logger` (no service set it), and `indexing.Worker` did not move. To
+  run a sync every few minutes, register it as a `platform/schedule` job, which also gives it metrics and tracing.
 
 ## How it was checked
 
