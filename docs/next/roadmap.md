@@ -131,7 +131,7 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 
 | Item | State |
 |---|---|
-| Same-API import moves | Done: the 23 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. Six of those branches (dx-dataplane-rs-go and the five services added on 2026-12-15) are waiting for someone with push access to those repositories. |
+| Same-API import moves | Done: the 24 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. Six of those branches (dx-dataplane-rs-go and the five services added on 2026-12-15) are waiting for someone with push access to those repositories. |
 | dx-user-go list endpoints | Done: every list endpoint is on `platform/filter`, `platform/paging` and `dxsql`, with no request that worked before turned into an error ([ADR-0006](decisions/0006-existing-list-contracts.md), [how](list-endpoints.md)). Each move has a parity test against the legacy code. |
 | SDK additions for it | Done: `filter.Spec.Alias`, `Spec.Allow`, `filter.Request.Without`, `dxsql.OrderBy` (all additions; every service still builds and passes its tests). |
 | Logging in the other services (zap → slog) | Open. |
@@ -140,4 +140,4 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 | Platform homes for authorization (`auth/fga`) | Done: `platform/authz/policy` (the policy message) and `platform/authz/check` (`/v1/check`; its client deprecated in favour of AuthZEN), parity-tested against `auth/fga` ([where it went](platform-homes.md#still-without-a-platform-home)). |
 | Platform home for the Elasticsearch packages | Done: `platform/search/elastic/{client,query,repository,mapping,indexing}`, for what the engine-neutral `platform/search` cannot express. The old paths forward; the client logs through `log/slog` ([where it went](platform-homes.md#still-without-a-platform-home)). |
 | Platform homes for HTTP middleware, health and the HTTP server | Done: `platform/http/conditional` (ETags and 304s, parity-tested); everything else in `middleware`, `health` and `httpserver` already had a home in the router, `platform/observability/health` and bootstrap ([where it went](platform-homes.md#still-without-a-platform-home)). |
-| Platform home for Redis (`cache`, `database/redis`) | Open. |
+| Platform home for Redis (`cache`, `database/redis`) | Done: no new code; `platform/cache` already covered both. Parity-tested on a real Redis and in memory ([where it went](platform-homes.md#still-without-a-platform-home)). |

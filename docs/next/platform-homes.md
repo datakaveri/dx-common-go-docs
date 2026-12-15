@@ -131,6 +131,20 @@ Since then, Phase 5 has added:
 
   A test compares the old and new conditional-GET code on the same requests: the same tags, statuses and bodies,
   and the one deliberate difference above.
+- A home for Redis (`cache`, `database/redis`). No new code was needed: `platform/cache` already covered both, so a
+  service maps its imports when it migrates. Here `redis` is the old `database/redis` package and `rediscache` is
+  `platform/cache/redis`:
+
+  | Legacy | Platform home | Notes |
+  |---|---|---|
+  | `cache.Cache`, `cache.NewMemoryCache`, `redis.NewCache` | a `cache.Cache` from bootstrap (`app.Cache()`), or one built with `cache.New` over `cache.NewMemory()` or `rediscache.Open` | Bootstrap's cache puts the service name in front of every key, so a service that switches to it starts once with an empty cache. |
+  | `cache.GetOrLoad(ctx, c, key, ttl, load)` | `cache.GetOrLoad(ctx, c.TTL(ttl), key, load)` | The same stored value under the same key, so old and new copies of a service share entries while a new version rolls out. When Redis is down, both call the loader instead of failing. |
+  | `redis.NewClient`, `redis.Config` | `rediscache.Open`, `rediscache.Config` | The same config keys (`addr`, `password`, `db`, `pool_size`). `enable_tracing` is gone: tracing is always on, and records nothing until the service turns tracing on. |
+  | `redis.Allow` (rate limit) | `rediscache.Store.Allow`, usually through `platform/ratelimit` | The same counter under the same key, and the same answers. One fix: a counter left without an expiry now gets one, where the old code blocked that key for good. Needs Redis 7 or later. |
+  | `Client.Underlying()` | `Store.Client()` | The named way out to the Redis driver, for commands `platform/cache` does not have. |
+
+  Tests run the old and new code side by side, on a real Redis and in memory: the same keys, stored values and
+  rate-limit answers, the same behaviour with Redis down, and the one deliberate difference above.
 
 ## How it was checked
 
