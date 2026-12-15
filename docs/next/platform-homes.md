@@ -115,6 +115,22 @@ Since then, Phase 5 has added:
   The code moved unchanged and the old paths forward to it, so the same values work with both. Two things differ:
   the client's `Config.Logger` takes a `*slog.Logger` (no service set it), and `indexing.Worker` did not move. To
   run a sync every few minutes, register it as a `platform/schedule` job, which also gives it metrics and tracing.
+- Homes for the gin-era HTTP packages `middleware`, `health` and `httpserver`. Only one part needed new code: the
+  conditional-GET helpers, which answer a client that already has the current version of a response with
+  304 Not Modified and no body. The rest already had a platform home, so a service maps its imports when it
+  migrates:
+
+  | Legacy | Platform home | Notes |
+  |---|---|---|
+  | `middleware.ETagFor`, `NotModified`, `Conditional` | `platform/http/conditional`: `ETag`, `NotModified`, `Middleware` | The same tags, so copies clients cached before the move still match. A handler that sets its own `ETag` keeps it in every case (the old middleware could replace it). `NotModifiedSince` was not carried over: no service called it. |
+  | `httpserver.New`, `Start` | `bootstrap` | Bootstrap runs the HTTP server: timeouts, graceful shutdown, TLS. |
+  | `health.NewHandler`, `Register`, the checkers | `platform/observability/health`: `Registry`, `Add`, `AddOptional`, `CheckerFunc` | Served at the same `/healthz/live` and `/healthz/ready`, with the same status codes. The JSON bodies differ; the deployment's probes and smoke tests read only the status. Database and other stack components register their own checks. |
+  | `middleware.RequestID`, `Logger`, `StandardGin`, `StandardStack` | the router (`httpx.NewRouter`) | The router installs the same chain on every request: request id, request log, real IP, CORS, compression, panic recovery, timeout. |
+  | `middleware.RequestIDFromCtx` | `httpx.RequestIDFrom` | |
+  | `middleware.Wrap` (gin adapter) | none | gin leaves the fleet when dx-gateway-go and the SADx services migrate. |
+
+  A test compares the old and new conditional-GET code on the same requests: the same tags, statuses and bodies,
+  and the one deliberate difference above.
 
 ## How it was checked
 
