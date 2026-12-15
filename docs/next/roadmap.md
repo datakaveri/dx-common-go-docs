@@ -131,10 +131,11 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 
 | Item | State |
 |---|---|
-| Same-API import moves | Done: the 18 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. |
+| Same-API import moves | Done: the 23 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. Six of those branches (dx-dataplane-rs-go and the five services added on 2026-12-15) are waiting for someone with push access to those repositories. |
 | dx-user-go list endpoints | Done: every list endpoint is on `platform/filter`, `platform/paging` and `dxsql`, with no request that worked before turned into an error ([ADR-0006](decisions/0006-existing-list-contracts.md), [how](list-endpoints.md)). Each move has a parity test against the legacy code. |
 | SDK additions for it | Done: `filter.Spec.Alias`, `Spec.Allow`, `filter.Request.Without`, `dxsql.OrderBy` (all additions; every service still builds and passes its tests). |
 | Logging in the other services (zap → slog) | Open. |
 | dx-gateway-go off gin; the SADx services onto bootstrap | Open. |
 | Platform home for OpenAPI | Done: [`platform/http/openapi`](openapi.md). The router serves the document and checks requests; a refusal has the same bytes as before (parity-tested). dx-user-go uses it and no longer imports the OpenAPI library or the legacy `openapi` package. |
-| Platform homes for fine-grained authorization, the Elasticsearch query builders, HTTP middleware, health, Redis | Open, in that order. |
+| Platform homes for authorization (`auth/fga`) | Done: `platform/authz/policy` (the policy message) and `platform/authz/check` (`/v1/check`; its client deprecated in favour of AuthZEN), parity-tested against `auth/fga` ([where it went](platform-homes.md#still-without-a-platform-home)). |
+| Platform homes for the Elasticsearch query builders, HTTP middleware, health, Redis | Open, in that order. |

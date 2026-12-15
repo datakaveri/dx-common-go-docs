@@ -78,7 +78,6 @@ services that use them migrate:
 - `middleware`, `health`, `httpserver` (gin-era HTTP)
 - `cache`, `database/redis`
 - the Elasticsearch query builders
-- `auth/fga` (the fine-grained authorization client)
 
 Since then, Phase 5 has added:
 
@@ -86,6 +85,18 @@ Since then, Phase 5 has added:
   requests against it).
 - [Aliases and allowed names](list-endpoints.md) in `platform/filter`, so list endpoints can leave `request`,
   `response` and `database/postgres/query` without changing what clients may send.
+- Two homes for `auth/fga`. It was not a wrapper around an outside library but the contract of dx-authz-go, the
+  service that answers "may this subject do this?", so it is split by what each part is:
+
+  | Legacy `auth/fga` | Platform home | What it is |
+  |---|---|---|
+  | `PolicyRequest`, `SubjectType` | `platform/authz/policy`: `Request`, `SubjectType` | The body of the `policy.create` and `policy.delete` messages that grant or revoke one relationship. |
+  | `CheckRequest`, `CheckResponse` | `platform/authz/check`: `Request`, `Response` | The contract of dx-authz-go's `POST /v1/check`. |
+  | `Client`, `New`, `Config` | `platform/authz/check`: `Client`, `New`, `Config` (deprecated) | A client for `/v1/check`. Decisions go through `platform/authz/client` (AuthZEN); this client stays only while some callers still enforce through `/v1/check`. |
+  | `CreatePolicy`, `DeletePolicy`, `ListPolicies`, `AddGroupMember`, `RemoveGroupMember` | none | They call endpoints dx-authz-go does not serve, and no service calls them. |
+
+  A test compares the old and new types field by field, and sends the same check through both clients for eight
+  kinds of answer: the same request goes out and the same decision is read.
 
 ## How it was checked
 
