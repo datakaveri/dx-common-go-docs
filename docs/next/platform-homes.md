@@ -154,6 +154,20 @@ Since then, Phase 5 has added:
   | `storage/s3/sts` | `platform/storage/s3/sts` | Short-lived S3 credentials limited to a key prefix. Same policy and the same call to the credential service. |
   | `auth/authorization` (role and scope names, `RoleSet`, `ScopeSet`) | `platform/profile/dxaccess` | The DX role names (`cos_admin`, `org_admin`, …) and delegation scopes (`data-access`, …), which are the strings in DX tokens. They belong to the DX profile, not to the core. Same strings; a test pins each one. The old package's `ForRoles` and `ForScope` middleware did not move: routes are gated with `Route.Roles`, and no service called them. |
 
+- A home for `auth/appid` (application credentials and delegations): `platform/profile/dxappid`, on the DX-profile
+  side. The client, the two HTTP middlewares and the token source moved without change, so the 401 and 403 bodies
+  and the calls to the verification service are the same; the old path forwards. The revocation listener, which
+  drops a revoked app from every running copy's cache, was rebuilt on `platform/events` so the service no longer
+  talks to RabbitMQ directly. It reads the same exchange with the same key, names its queues the same way and
+  treats every message the same. A test runs the old and new listener side by side on a real RabbitMQ.
+
+  Two additions to `platform/events` made that possible, and any service can use them:
+
+  | Addition | What it does |
+  |---|---|
+  | `events.Broadcast()` | Every running copy of the service receives every message, each on a private queue that the broker removes when the copy stops. For news every copy must act on, like "drop this entry from your cache". A message sent while no copy is running is not kept. |
+  | Subscriptions honour `skip_declare` | When the exchange belongs to another system, a subscription only checks that it exists and waits for it; it never creates it. |
+
 ## How it was checked
 
 - `go list -deps ./platform/...` lists no legacy package.
