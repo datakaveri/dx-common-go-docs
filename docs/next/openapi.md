@@ -55,6 +55,23 @@ handler := httpx.NewRouter(httpx.RouterSpec{
 Some requests are never checked: health probes (`/health`, `/healthz`, `/ready`, `/live`), and any request the
 document has no route for (the router answers it as usual, normally with a 404).
 
+### Formats the OpenAPI standard does not define
+
+A `format` the OpenAPI standard does not define, such as `format: uuid`, is **not checked** unless the service says
+what it means. Give it a regular expression once, before the document is loaded:
+
+```go
+func init() {
+    openapi.DefineStringFormat("uuid",
+        `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+}
+```
+
+A value that does not match is refused like any other broken rule: a `Failure` of kind `KindInvalid` whose
+`Rule.Keyword` is `format`. The definition holds for the whole program (every document it loads), so define it at
+start-up and never while requests are being checked. A pattern that is not a valid regular expression stops the
+program at once, so the mistake shows up on the first start. dx-registry-go uses it for its ACL server ids.
+
 ### What a refusal looks like
 
 The router writes the 400 through its normal error path, so a service's `ProblemWriter` or
