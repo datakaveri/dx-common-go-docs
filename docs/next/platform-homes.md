@@ -169,6 +169,16 @@ Since then, Phase 5 has added:
   | `events.Broadcast()` | Every running copy of the service receives every message, each on a private queue that the broker removes when the copy stops. For news every copy must act on, like "drop this entry from your cache". A message sent while no copy is running is not kept. |
   | Subscriptions honour `skip_declare` | When the exchange belongs to another system, a subscription only checks that it exists and waits for it; it never creates it. |
 
+- Delegated callers on the platform side (`platform/security/identity`, `platform/grpc`, `platform/http`), plus two
+  helpers for services moving onto the platform:
+
+  | Addition | What it does |
+  |---|---|
+  | `identity.Delegation` (`Delegator`, `Agent`, `Delegatee`) | Keeps each delegation claim exactly as the caller's credential stated it, even when one credential names several mechanisms (for example a delegation token that also names an agent). |
+  | `platform/grpc.ForwardSubject`, `platform/http.ForwardSubject` | Passes the request's caller on to a neighbouring service with its delegation intact, in the exact metadata or headers that legacy `transport/headers.Project` sent (parity-tested across 124,416 combinations). `platform/grpc.WithSubject` stays unchanged and still refuses delegated callers. |
+  | `queue.MessageTTL(d)` (`platform/events/amqp/queue`) | Sets a queue's message time-to-live (`x-message-ttl`) as a 32-bit integer when it fits (matching hand-written declarations such as dx-authz-go's 24-hour queue), or 64-bit for longer durations. |
+  | `profile.DXAuth.OptionalAuthenticator()` | Exposes the `dx` identity component's caller check in optional mode (`middleware.Optional`), for services like a decision point that accept workload-only calls from other services while still refusing invalid credentials. |
+
 ## How it was checked
 
 - `go list -deps ./platform/...` lists no legacy package.
