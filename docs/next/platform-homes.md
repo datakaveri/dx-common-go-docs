@@ -179,6 +179,16 @@ Since then, Phase 5 has added:
   | `queue.MessageTTL(d)` (`platform/events/amqp/queue`) | Sets a queue's message time-to-live (`x-message-ttl`) as a 32-bit integer when it fits (matching hand-written declarations such as dx-authz-go's 24-hour queue), or 64-bit for longer durations. |
   | `profile.DXAuth.OptionalAuthenticator()` | Exposes the `dx` identity component's caller check in optional mode (`middleware.Optional`), for services like a decision point that accept workload-only calls from other services while still refusing invalid credentials. |
 
+- S3-specific additions in `platform/storage/s3` for services that list one folder level at a time or upload large objects in parts, keeping cloud-provider
+  SDK types out of public signatures:
+
+  | Addition | What it does |
+  |---|---|
+  | `ListLevel` | Lists one hierarchy level under a prefix (paginating internally): the objects directly beneath it (`Objects`) and the sub-prefixes grouped by a delimiter (`Prefixes`, defaulting to `/`). |
+  | `InitiateMultipartUpload`, `UploadPart`, `CompleteMultipartUpload`, `AbortMultipartUpload`, `ListMultipartUploads` | Runs the full multipart upload lifecycle (starting an upload, sending numbered parts, assembling them into the final object, cancelling an unfinished upload, and listing in-progress uploads). |
+  | `PresignUploadPart` | Creates a time-limited upload URL so a client can send one part directly to the store, signing against `PublicEndpoint` (the browser-facing host address) when configured. |
+  | `storage.ErrNotFound` wrapping | Maps backend not-found errors ("no such key", "not found", "no such upload") across operations onto `storage.ErrNotFound` while preserving the original error in the chain for logs. |
+
 ## How it was checked
 
 - `go list -deps ./platform/...` lists no legacy package.
