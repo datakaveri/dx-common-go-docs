@@ -134,9 +134,9 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
 | Same-API import moves | Done: the 24 services that used `metrics`, `mtls` or `trust` import `platform/observability/metrics`, `platform/security/mtls` and `platform/security/trust` on their `dev-next` branches. Six of those branches (dx-dataplane-rs-go and the five services added on 2026-12-15) are waiting for someone with push access to those repositories. |
 | dx-user-go list endpoints | Done: every list endpoint is on `platform/filter`, `platform/paging` and `dxsql`, with no request that worked before turned into an error ([ADR-0006](decisions/0006-existing-list-contracts.md), [how](list-endpoints.md)). Each move has a parity test against the legacy code. |
 | SDK additions for it | Done: `filter.Spec.Alias`, `Spec.Allow`, `filter.Request.Without`, `dxsql.OrderBy` (all additions; every service still builds and passes its tests). |
-| Logging in the other services (zap → slog) | In progress, one service at a time as part of each service step below. |
-| Core services fully off the legacy packages (smallest first) | In progress (started 2026-12-16): 12 services done on `dev-next` (`dx-registry-go`, `dx-notification-go`, `dx-credits-go`, `dx-audit-go`, `dx-subscription-go`, `dx-authz-go`, `dx-consent-go`, `dx-dataplane-ogc-go`, `dx-acl-go`, `dx-files-connect-api-go`, `dx-marketplace-go`, `dx-catalogue-go`). See [Core services migrated off the legacy packages](#core-services-migrated-off-the-legacy-packages) below. |
-| dx-gateway-go off gin; the SADx services onto bootstrap | In progress: `dx-gateway-go` and `dx-dataplane-proxy-go` done on `dev-next`; remaining SADx services are still open. See [Gateway and SADx services migrated off gin and legacy packages](#gateway-and-sadx-services-migrated-off-gin-and-legacy-packages) below. |
+| Logging in the other services (zap → slog) | Done across all 26 services: zero `go.uber.org/zap` imports remain on any service's `dev-next` branch. |
+| Core services fully off the legacy packages (smallest first) | Done (2026-12-18): all 20 core, data plane, dashboard, and agent services are off legacy production packages on `dev-next` (`dx-user-go` plus 19 services below; 6 local-only `dev-next` branches await repository push access). See [Core services migrated off the legacy packages](#core-services-migrated-off-the-legacy-packages) below. |
+| dx-gateway-go off gin; the SADx services onto bootstrap | Done (2026-12-18): `dx-gateway-go` and all 5 Federated SADx services (`dx-dataplane-proxy-go`, `dx-trust-anchor-go`, `dx-officer-app-backend-go`, `dx-trust-store-go`, `dx-sadx-adaptor-go`) are off gin, zap, and legacy packages onto `platform/bootstrap` and `platform/http`. See [Gateway and SADx services migrated off gin and legacy packages](#gateway-and-sadx-services-migrated-off-gin-and-legacy-packages) below. |
 | Delegated callers and queue/profile additions | Done: `identity.Delegation` keeps `Delegator`, `Agent` and `Delegatee` as the credential stated them; `platform/grpc.ForwardSubject` and `platform/http.ForwardSubject` pass a caller on with its delegation in the exact headers `transport/headers.Project` sent (parity-tested across 124,416 combinations); `queue.MessageTTL` sets `x-message-ttl`; `profile.DXAuth.OptionalAuthenticator` exposes the `dx` caller check in optional mode ([where they went](platform-homes.md#still-without-a-platform-home)). |
 | Platform home for OpenAPI | Done: [`platform/http/openapi`](openapi.md). The router serves the document and checks requests; a refusal has the same bytes as before (parity-tested). dx-user-go uses it and no longer imports the OpenAPI library or the legacy `openapi` package. |
 | Platform homes for authorization (`auth/fga`) | Done: `platform/authz/policy` (the policy message) and `platform/authz/check` (`/v1/check`; its client deprecated in favour of AuthZEN), parity-tested against `auth/fga` ([where it went](platform-homes.md#still-without-a-platform-home)). |
@@ -218,6 +218,49 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
   test-only ratchet entry for broker-enforced RabbitMQ permission checks); only `grpc/cataloguepb`, `grpc/userpb`, and `apis/catalogue/v1` remain
   (Phase 6). Verified with golden HTTP, gRPC, and validation recordings, live Elasticsearch 8 and RabbitMQ integration tests, and live old-vs-new HTTP
   (21/21) and gRPC (10/10) binary comparisons.
+- **dx-community-layer-go** (`dev-next`): logs through `log/slog`, handles errors via `platform/errors`, moves roles and caller identity onto
+  `platform/profile/dxaccess` and `platform/security/identity`, accesses object storage through `platform/storage/s3`, migrates both the discussion
+  and challenge schemas through `platform/database/migrate` with `platform/database/sql` list and keyset queries, publishes audit and e-mail messages
+  through `platform/audit`, `platform/email`, and `platform/events/amqp`, serves OpenAPI docs and request validation through `platform/http/openapi`
+  (dropping direct `kin-openapi` and streaming raw uploads without buffering), runs on `profile.DX().Disable(stack.Database)`, and lints with the
+  enforcement kit (one justified ratchet entry for atomic single-use Redis `GETDEL` upload tickets); zero non-`platform/` `dx-common-go` imports
+  remain. Verified with 65 golden HTTP cases, live PostgreSQL 16, Redis 7, MinIO S3, and RabbitMQ 3.13 integration tests, and live old-vs-new binary
+  comparisons.
+- **dx-dataplane-rs-go** (`dev-next`, local only — awaiting repository push access): moves all Elasticsearch queries, client, and repository code onto
+  `platform/search/elastic/*`, moves logging onto `log/slog`, errors onto `platform/errors`, auditing onto `platform/audit`, application-key
+  revocation onto `platform/profile/dxappid`, catalogue gRPC onto `platform/grpc/client` with `identity.Subject`, OpenAPI and validation onto
+  `platform/http/openapi` (dropping direct `kin-openapi`), runs on `profile.DX().Disable(stack.Database)`, and lints with the enforcement kit with an
+  empty ratchet; only `grpc/cataloguepb` remains (Phase 6). Verified with 32 golden HTTP and NGSI-LD (Next Generation Service Interfaces for Linked
+  Data) snapshots, live Elasticsearch 8.13 integration tests, and live old-vs-new binary comparisons.
+- **dx-dashboard-go** (`dev-next`, local only — awaiting repository push access): logs through `log/slog`, takes roles from
+  `platform/profile/dxaccess`, audit types from `platform/audit`, consumer metrics from `platform/observability/metrics`, gRPC clients from
+  `platform/grpc/client`, queue consumers from `platform/events/amqp/queue`, OpenAPI docs and validation from `platform/http/openapi` (dropping direct
+  `kin-openapi` and direct `pgx` imports), runs on `profile.DX()`, and lints with the enforcement kit (empty production ratchet; one dev-CLI ratchet
+  for passive queue inspection); only `apis/{catalogue,user}/v1` and `dxtest/containers` remain (Phase 6). Verified with golden HTTP, consumer, and
+  gRPC contracts, live PostgreSQL 16 and RabbitMQ 3.13 integration tests, and live old-vs-new binary comparisons.
+- **dx-agent-runtime-go** (`dev-next`, local only — awaiting repository push access): logs through `log/slog`, consumes agent kill-switch events via
+  `platform/events/amqp/queue`, moves errors onto `platform/errors`, carries caller identity and forwarding via `platform/security/identity` and
+  `httpx.ForwardSubject`, mounts OpenAPI docs through `platform/http/openapi` (keeping `openapi.validate_requests: false` as before), runs on
+  `profile.DX()` with `platform/database/migrate`, and lints with the enforcement kit (two justified Redis Streams/guardrail ratchet entries); only
+  `dxtest/containers` remains (Phase 6). Verified with 53-step golden HTTP/SSE (Server-Sent Events) contracts, live PostgreSQL 16, Redis 7, and
+  RabbitMQ 3.13 integration tests, and live old-vs-new binary comparisons.
+- **dx-agent-registry-go** (`dev-next`, local only — awaiting repository push access): logs through `log/slog`, moves errors onto `platform/errors`,
+  subject forwarding onto `httpx.ForwardSubject`, kill-switch publishing onto `platform/events/amqp`, singleton reconciliation scheduling onto
+  `platform/schedule` with `WithSingleton(app.Transactions())` (dropping the `pgx` escape hatch), OpenAPI validation and docs onto
+  `platform/http/openapi`, runs on `profile.DX()` with `platform/database/migrate`, and lints with the enforcement kit with an empty ratchet; only
+  test-only `dxtest/{containers,keycloak}` remain (Phase 6). Verified with 67 golden HTTP and outbox contracts, live PostgreSQL 16 and RabbitMQ 3.13
+  integration tests, and live old-vs-new binary comparisons.
+- **dx-mcp-gateway-go** (`dev-next`, local only — awaiting repository push access): logs through `log/slog`, forwards subjects via
+  `httpx.ForwardSubject`, publishes Human-in-the-Loop (HITL) approval audits and e-mails via `platform/audit` and `platform/email`, consumes broadcast
+  revocations via `platform/events/amqp`, mounts OpenAPI docs via `platform/http/openapi` (keeping `openapi.validate_requests: false` as before),
+  runs on `profile.DX().Disable(stack.Database)` with `platform/cache/redis`, and lints with the enforcement kit (one justified ratchet entry for
+  optimistic Redis `WATCH`/`MULTI` approval locks); only test-only `dxtest/{containers,keycloak}` remain (Phase 6). Verified with golden HTTP, Model
+  Context Protocol (MCP), ACL, audit, and e-mail contracts, live Redis 7 and RabbitMQ 3.13 integration tests, and live old-vs-new binary comparisons.
+- **dx-user-action-go** (`dev-next`, local only — awaiting repository push access): logs through `log/slog`, moves roles onto
+  `platform/profile/dxaccess`, OpenAPI validation, docs, and manifest checks onto `platform/http/openapi` (dropping direct `kin-openapi`), SQL error
+  and query helpers onto `platform/errors` and `platform/database/sql`, runs on `profile.DX()`, and lints with the enforcement kit (one justified
+  ratchet entry for PostgreSQL SQLSTATE exception formatting); only `dxtest/containers` remains (Phase 6). Verified with 82 golden HTTP cases, 21
+  OpenAPI validation corpus cases, live PostgreSQL 16 integration tests across all four repository packages, and live old-vs-new binary comparisons.
 
 ### Gateway and SADx services migrated off gin and legacy packages
 
@@ -235,3 +278,39 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
   `platform/audit`, `platform/profile/dxappid`, `platform/grpc/client` with `ForwardSubject`, `platform/observability/log` (`log/slog`), and a local
   `amqp091` helper for request/reply remote procedure calls (RPC, ratcheted in the lint kit); its cross-border mutual-TLS listener (Transport Layer
   Security where both sides present a certificate) moves onto `platform/http` inside `app.Background`; only `grpc/cataloguepb` remains (Phase 6).
+- **dx-trust-anchor-go** (`dev-next`): moves off gin, zap, `pgxpool`, and all legacy `dx-common-go` packages onto `net/http`, `platform/http`,
+  `platform/http/openapi`, `platform/database/sql` (`dxsql.Repo`), `platform/config.Base` (inheriting native `server.tls` TLS/mTLS listener support),
+  and `platform/bootstrap` (`profile.DX()`), adopting platform `/healthz/live` and `/healthz/ready` JSON bodies while keeping exact 200/503 PostgreSQL
+  readiness semantics, and lints with the enforcement kit with an empty ratchet; zero non-`platform/` `dx-common-go` imports remain. Verified with 43
+  golden HTTP and mTLS trust-bundle tests, live PostgreSQL 16 repository tests, and live old-vs-new binary comparisons.
+- **dx-officer-app-backend-go** (`dev-next`): moves off gin, zap, and all legacy `dx-common-go` packages onto `net/http`, `platform/http`,
+  `platform/http/openapi`, `platform/security/envelope` (encrypt-then-sign payload confidentiality), `platform/config.Base`, and `platform/bootstrap`
+  (`profile.DX().Disable(stack.Database)`), adopting platform health JSON bodies while keeping exact 200/400/401 verify contracts, and lints with the
+  enforcement kit with an empty ratchet; zero non-`platform/` `dx-common-go` imports remain. Verified with 24 golden HTTP cases, mTLS proxy client
+  round-trip tests, and live old-vs-new binary comparisons.
+- **dx-trust-store-go** (`dev-next`): moves off gin, `chi`, zap, and all legacy `dx-common-go` packages onto `net/http`, `platform/http`,
+  `platform/config.Base`, and `platform/bootstrap` (`profile.DX().Disable(stack.Database).Disable(stack.Identity)`), supervising the anchor sync loop
+  in `app.Background` and registering its `trust-anchor` readiness probe (503 unsynced, 200 synced) on `app.Probe`, and lints with the enforcement kit
+  with an empty ratchet; zero non-`platform/` `dx-common-go` imports remain. Verified with 20 golden HTTP cases and live old-vs-new binary comparisons
+  across unsynced and synced states.
+- **dx-sadx-adaptor-go** (`dev-next`): moves off zap and all legacy `dx-common-go` packages onto `platform/bootstrap`
+  (`profile.DX().Disable(stack.Database).Disable(stack.Identity)`), `platform/http` (`httpx.HandleRaw` keeping the Digital Proof of Entry JWKS JSON
+  byte-for-byte identical), `platform/security/envelope`, `platform/config.Base`, and a self-contained `amqp091` RPC consumer/reply helper with
+  reconnection (matching `dx-dataplane-proxy-go`, ratcheted in the lint kit alongside ES256 DPoE JWT signing); zero non-`platform/` `dx-common-go`
+  imports remain. Verified with golden HTTP, DPoE, and AMQP wire tests, live RabbitMQ 3.13 RPC integration tests, and live old-vs-new binary
+  comparisons.
+
+### Phase 5 exit check and Phase 6 handoff
+
+All 26 DX Go services on `dev-next` now have zero `gin`, zero `zap`, zero non-Phase-6 production legacy `dx-common-go` imports, and the SDK
+enforcement kit (`.golangci.yml`) adopted (`sandbox-connect-api` is a standalone module that does not import `dx-common-go`). What remains for
+Phase 6 (legacy deletion and module split):
+
+- **Shared contract and test modules (`grpc/*pb`, `apis/*`, `dxtest/*`):** still imported across 20 services (`grpc/*pb` moves into `apis/` unchanged;
+  `dxtest/*` splits into its own test-helper module). Six services (`dx-community-layer-go`, `dx-notification-go`, `dx-officer-app-backend-go`,
+  `dx-sadx-adaptor-go`, `dx-trust-anchor-go`, `dx-trust-store-go`) already have zero Phase 6 leftovers.
+- **Operational cutover gate:** `dx-acl-go` intentionally retains its legacy `messaging/outbox` drain (`cmd/server/main.go` and one migration test)
+  until staging and production legacy outbox tables are confirmed empty.
+- **Parity-test and gateway-spec cleanups:** test-only legacy parity imports in `dx-user-go` (12), `dx-credits-go` (3), and `dx-dataplane-ogc-go` (1)
+  are deleted alongside the legacy packages; direct `kin-openapi` remains only in `dx-dataplane-proxy-go` (5 files loading `openapiForGateway.yaml`
+  for Java validation parity) and 2 test files in `dx-user-go`.
