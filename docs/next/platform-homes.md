@@ -189,6 +189,16 @@ Since then, Phase 5 has added:
   | `PresignUploadPart` | Creates a time-limited upload URL so a client can send one part directly to the store, signing against `PublicEndpoint` (the browser-facing host address) when configured. |
   | `storage.ErrNotFound` wrapping | Maps backend not-found errors ("no such key", "not found", "no such upload") across operations onto `storage.ErrNotFound` while preserving the original error in the chain for logs. |
 
+- Edge-proxy helpers, RabbitMQ exchange-check sentinels, and gRPC server identity propagation added while migrating
+  `dx-gateway-go`, `dx-marketplace-go`, and `dx-catalogue-go`:
+
+  | Addition | What it does |
+  |---|---|
+  | `httpx.StripSubjectHeaders`, `httpx.HeaderAttestation`, `httpx.RequestID` (`platform/http`) | Exports the canonical header-stripping helper (preventing clients from spoofing `X-Subject-*`, `X-Agent-*`, or `X-Delegation-Id`), the Policy Decision Point signed attestation header constant (`X-Dx-Attestation`), and the correlation-ID middleware for ingress proxies that sit outside `httpx.NewRouter`. |
+  | `middleware.BearerJWT` (`platform/http/middleware`) | Validates direct end-user Bearer JSON Web Tokens (JWTs) and publishes `identity.Subject` without trusting inbound `X-Subject-*` headers or installing a mandatory workload gate, preserving dev-mode synthetic user injection when `jwt.enabled` is false. |
+  | `amqp.ErrExchangeNotFound`, `amqp.ErrNotConnected` (`platform/events/amqp`) | Re-exports the error sentinels returned by `Bus.CheckExchange` and `audit.Publisher.Check` so services confirming externally owned exchanges at startup can fail closed on a missing exchange while degrading when the broker is unreachable. |
+  | `platform/grpc/server` `subjectInterceptor` | Publishes `identity.Subject` (mapped via `subjectmap.FromUser`) onto the gRPC request context alongside legacy `auth.DxUser`, matching HTTP `middleware.Resolve` so migrated gRPC handlers can read `identity.From(ctx)` directly. |
+
 ## How it was checked
 
 - `go list -deps ./platform/...` lists no legacy package.
