@@ -35,7 +35,7 @@ flowchart LR
 | **3 Seal the API, profiles** | Remove the driver types that leak through public signatures; move drivers under `internal/`; bootstrap owns every remaining dependency (events, cache, storage, search, identity) through [the stack](stack.md); interfaces for object storage and search. Move conventions into **profiles** ([principle 9](principles.md#9-mechanism-in-the-core-conventions-in-profiles)): a DX profile with today's behaviour byte for byte, and a plain profile (plain JSON, RFC 9457 errors, a generic OpenID Connect authenticator). A "plain API on Postgres" quick-start. | `go doc` of every public package shows no third-party type outside the named escape hatches; a service on the plain profile never sees a URN or a DX type; DX services are unchanged. | v0.5 |
 | **4 Fill the gaps** | A platform home for everything that still forces legacy use: metrics, migrations, the consumer runner, gRPC client, email, auditing, scheduling (storage and search moved to Phase 3). | No `platform/` package imports a legacy package. | v0.6 |
 | **5 Fleet migration** | Every service in waves: core services first; dx-gateway-go off gin; the SADx services onto bootstrap. Delete the zap bridge after the last one. | `fleet-check` reports no legacy imports and no zap. | v0.7 |
-| **6 Delete and split modules** | Delete the legacy tree. Split modules: the core, one module per heavy driver (object storage, search, messaging, cache, identity provider), the DX profile with the `apis` contracts, `dxtest`. A compatibility promise on the public packages. | `apidiff` clean across one minor release; a plain API-on-Postgres service's `go.mod` lists only the core's dependencies. | **v1.0.0** |
+| **6 Delete and split modules** | Delete the legacy tree, Gin, and Zap bridge; consolidate `grpc/*pb` into `apis/`; split heavy drivers (`drivers/{s3,elastic,amqp,redis}`), `dxtest`, and `platform/profile/dxappid` into nested Go modules while keeping PostgreSQL in core ([ADR-0007](decisions/0007-nested-driver-modules.md)). | All 26 `dev-next` services and all 10 SDK modules build, vet, and pass tests; `examples/quickstart/go.mod` lists only core dependencies. | **v1.0.0** |
 | **7 p3dx adoption** | p3dx_gov_layer onto Go 1.26, bootstrap, slog, config, http (its `{status,error,message}` envelope kept as an option), errors, sql, events, `/healthz`; p3dx's own profile, built from `plain` in p3dx's code. | p3dx on v1; the standard `log` package gone from it. | — |
 
 ## Phase 1 status
@@ -300,17 +300,19 @@ Phase 5 moves the services onto the platform, in waves. Started 2026-12-14:
   imports remain. Verified with golden HTTP, DPoE, and AMQP wire tests, live RabbitMQ 3.13 RPC integration tests, and live old-vs-new binary
   comparisons.
 
-### Phase 5 exit check and Phase 6 handoff
+### Phase 5 exit check and Phase 6 completion
 
-All 26 DX Go services on `dev-next` now have zero `gin`, zero `zap`, zero non-Phase-6 production legacy `dx-common-go` imports, and the SDK
-enforcement kit (`.golangci.yml`) adopted (`sandbox-connect-api` is a standalone module that does not import `dx-common-go`). What remains for
-Phase 6 (legacy deletion and module split):
+All 26 DX Go services on `dev-next` completed Phase 5 with zero `gin`, zero `zap`, zero non-Phase-6 production legacy `dx-common-go` imports, and the
+SDK enforcement kit (`.golangci.yml`) adopted (`sandbox-connect-api` is a standalone module that does not import `dx-common-go`).
 
-- **Shared contract and test modules (`grpc/*pb`, `apis/*`, `dxtest/*`):** still imported across 20 services (`grpc/*pb` moves into `apis/` unchanged;
-  `dxtest/*` splits into its own test-helper module). Six services (`dx-community-layer-go`, `dx-notification-go`, `dx-officer-app-backend-go`,
-  `dx-sadx-adaptor-go`, `dx-trust-anchor-go`, `dx-trust-store-go`) already have zero Phase 6 leftovers.
-- **Operational cutover gate:** `dx-acl-go` intentionally retains its legacy `messaging/outbox` drain (`cmd/server/main.go` and one migration test)
-  until staging and production legacy outbox tables are confirmed empty.
-- **Parity-test and gateway-spec cleanups:** test-only legacy parity imports in `dx-user-go` (12), `dx-credits-go` (3), and `dx-dataplane-ogc-go` (1)
-  are deleted alongside the legacy packages; direct `kin-openapi` remains only in `dx-dataplane-proxy-go` (5 files loading `openapiForGateway.yaml`
-  for Java validation parity) and 2 test files in `dx-user-go`.
+## Phase 6 status
+
+Phase 6 (legacy tree deletion and nested module split, [ADR-0007](decisions/0007-nested-driver-modules.md)) is **done on `dev-next`** (2026-12-19):
+
+| Item | State |
+|---|---|
+| `origin/dev` syncs before deletion | Done: synced `dx-common-go` (PR #49 `apis/acl/v1` `AccessRequestService` + `platform/email` `Attachment` validation), `dx-acl-go` (PRs #29–#31), `dx-gateway-go` (PR #30), `dx-notification-go` (PR #14), and `dx-user-go` (PRs #40–#44), plus SDK fixes `platform/audit` delegation reading and `platform/http/openapi` `Rule.MinProps`/`MaxProps`. |
+| Step 6A — Pre-deletion service cleanups | Done: moved `grpc/{appidpb,cataloguepb,creditspb,userpb}` unchanged into `apis/` (exact protobuf service/RPC wire contracts pinned in `apis/contract_test.go`); replaced test-only legacy parity imports in `dx-user-go` (12), `dx-credits-go` (3), and `dx-dataplane-ogc-go` (1) with self-contained platform contract tests; inlined `dx-acl-go`'s transitional R3 outbox drain into `dx-acl-go/internal/legacyoutbox` on `platform/database/sql` (retiring `dx-common-go/messaging/outbox` while keeping staging/prod safety net intact). Left the last 2 direct `kin-openapi` usages (`dx-dataplane-proxy-go` 5 prod files for Java 400 parity, `dx-user-go` 2 test files) untouched per owner decision. |
+| Step 6B — Legacy tree, Gin, and Zap bridge deletion | Done on `dx-common-go` `dev-next`: deleted all 29 legacy top-level packages, `internal/logging`, `internal/logx`, `internal/errors.WriteGinError`, and all Phase 6 deprecated escape hatches (`App.Log`, `RouterSpec.Logger`, `Options.Log`, `Bus.WithLogger`, `NewShadow` zap param, `WithTracer`, `FromOpenAPI`, `NewStore`, `Collector`). Removed `go.uber.org/zap` and `github.com/gin-gonic/gin` from `go.mod`, replaced the `.golangci.yml` zap ratchet with a blanket `no-zap` rule, and trimmed `api-escape-hatches.txt` from 23 down to 14 permanent hatches. |
+| Step 6C — Nested Go modules (`v1.0.0` Option 3 layout) | Done on `dx-common-go` `dev-next`: kept PostgreSQL (`pgx` + `golang-migrate`) in core; split `drivers/s3` (`s3`, `s3/sts`, `s3.MinIO`, `s3.S3`), `drivers/elastic` (`elastic/*`, `elastic.Elasticsearch`), `drivers/amqp` (`amqp`, `amqp/queue`, `amqp.RabbitMQ`, `audit.RegisterOpener`), `drivers/redis` (`redis`, `redis.Redis`), `platform/profile/dxappid`, and `dxtest` (plus `dxtest/integration/*`). Added standalone `examples/quickstart/go.mod` proving a plain JSON API on PostgreSQL requires **only** core `dx-common-go` with zero AWS, Elasticsearch, RabbitMQ, Redis, Testcontainers, Gin, Zap, or `apis` dependencies. |
+| Fleet cutover (all 26/26 `dev-next` services) | Done: all 26 DX Go services migrated onto the split modules in 5 waves (plus `dx-consent-go` verified serially with `-p 1`) directly under `cdpg-claude/<service>` on `dev-next` (all 14 old `worktrees/svc-next/` checkouts removed). All 26 pass `GOWORK=off` `go build`, `go vet`, `go test -race -count=1`, `go mod tidy` (no-op), `golangci-lint`, `dx lint config -check`, `dx vet`, and `fleet-sdk-check.sh` (26/26 `ok`), plus live Docker integration spot-checks recorded in the shared test-evidence ledger. |

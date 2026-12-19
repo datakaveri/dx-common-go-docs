@@ -15,7 +15,11 @@ You write the table, the handlers and the routes. The SDK runs the rest: it read
 PostgreSQL, applies your migrations, writes structured logs, serves `/healthz/live`, `/healthz/ready` and
 `/metrics`, and shuts down cleanly when asked to stop.
 
-The complete program is `examples/quickstart` in the dx-common-go repository.
+The complete program is `examples/quickstart` in the dx-common-go repository. It is its own standalone Go module
+(`examples/quickstart/go.mod`) requiring **only** the core `github.com/datakaveri/dx-common-go` module — zero AWS SDK,
+Elasticsearch, RabbitMQ, Redis, Testcontainers, Gin, or Zap dependencies enter its `go.mod` or `go.sum`. Heavy
+infrastructure drivers live in opt-in nested modules under `drivers/{s3,elastic,amqp,redis}` (see
+[ADR-0007](decisions/0007-nested-driver-modules.md)).
 
 ## 1. The table
 

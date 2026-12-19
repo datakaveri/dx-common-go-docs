@@ -199,10 +199,26 @@ Since then, Phase 5 has added:
   | `amqp.ErrExchangeNotFound`, `amqp.ErrNotConnected` (`platform/events/amqp`) | Re-exports the error sentinels returned by `Bus.CheckExchange` and `audit.Publisher.Check` so services confirming externally owned exchanges at startup can fail closed on a missing exchange while degrading when the broker is unreachable. |
   | `platform/grpc/server` `subjectInterceptor` | Publishes `identity.Subject` (mapped via `subjectmap.FromUser`) onto the gRPC request context alongside legacy `auth.DxUser`, matching HTTP `middleware.Resolve` so migrated gRPC handlers can read `identity.From(ctx)` directly. |
 
+## Phase 6 module split (`v1.0.0` layout)
+
+In Phase 6 ([ADR-0007](decisions/0007-nested-driver-modules.md)), the legacy top-level packages, Gin, and the Zap logging
+bridge were deleted, and the heavy infrastructure drivers, shared gRPC contracts, and container test helpers were split
+into independent nested Go modules:
+
+| Former path | Phase 6 module & import path | Notes |
+|---|---|---|
+| `grpc/{appidpb,cataloguepb,creditspb,userpb}` | `github.com/datakaveri/dx-common-go/apis/{appidpb,cataloguepb,creditspb,userpb}` | Wire contracts moved unchanged; pinned in `apis/contract_test.go`. |
+| `platform/storage/s3`, `platform/storage/s3/sts`, `platform/profile/s3driver` | `github.com/datakaveri/dx-common-go/drivers/s3` (`s3`, `s3/sts`, `s3.MinIO`, `s3.S3`) | Removes Amazon Web Services (AWS) SDK v2 from core. |
+| `platform/search/elastic/*`, `platform/profile/elasticdriver` | `github.com/datakaveri/dx-common-go/drivers/elastic` (`elastic`, `elastic/{client,indexing,mapping,query,repository}`, `elastic.Elasticsearch`) | Removes `go-elasticsearch/v8` from core. |
+| `platform/events/amqp`, `platform/events/amqp/queue`, `profile.RabbitMQ` | `github.com/datakaveri/dx-common-go/drivers/amqp` (`amqp`, `amqp/queue`, `amqp.RabbitMQ`) | Removes `amqp091-go` from core; registers itself with `platform/audit.RegisterOpener` in `init()` so `audit.Open` keeps working unchanged when `drivers/amqp` is imported. |
+| `platform/cache/redis`, `platform/profile/redisdriver` | `github.com/datakaveri/dx-common-go/drivers/redis` (`redis`, `redis.Redis`) | Removes `go-redis/v9` and `redisotel` from core. |
+| `platform/profile/dxappid` | `github.com/datakaveri/dx-common-go/platform/profile/dxappid` (nested module) | Same import path; isolated so core does not require `apis` or `drivers/amqp`. |
+| `dxtest/{containers,keycloak,fixtures,coverage}` | `github.com/datakaveri/dx-common-go/dxtest` (nested module, plus `dxtest/integration/*`) | Same import paths; removes `testcontainers-go` and Docker libraries from core and every driver module. |
+| `messaging/outbox` (`dx-acl-go` transitional drain) | Inlined in `dx-acl-go/internal/legacyoutbox` on `platform/database/sql` | Retires once staging/production old outbox tables are confirmed empty; `dx-common-go` is 100% legacy-free. |
+
 ## How it was checked
 
-- `go list -deps ./platform/...` lists no legacy package.
-- Every service builds and passes its tests against the branch without changes.
-- E-mail, auditing and the bus were each tested against the old package: same exchange, routing key, body and
-  message properties.
-- The bus was also tested against a real RabbitMQ.
+- `go list -deps ./platform/...` lists no legacy package, and core `dx-common-go/go.mod` plus `examples/quickstart/go.mod` carry zero AWS, Elasticsearch, RabbitMQ, Redis, Testcontainers, Gin, Zap, or `apis` dependencies.
+- All 10 SDK modules (`.`, `apis`, `drivers/{s3,elastic,amqp,redis}`, `platform/profile/dxappid`, `dxtest`, `examples/quickstart`, `examples`) plus `vet/` build, vet, and pass race tests (`GOWORK=off`).
+- `scripts/apiguard.sh` verifies zero unapproved third-party types across core `./platform/...` (13 permanent protocol/pgx hatches) and `./drivers/*` (0 in S3/Elastic/AMQP, 1 `Store.Client` in Redis).
+- `fleet-sdk-check.sh` passes across all 26 migrated `dev-next` services (`dx-consent-go` run serially with `-p 1`).

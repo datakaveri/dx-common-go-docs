@@ -80,6 +80,7 @@ const sidebars: SidebarsConfig = {
             'next/decisions/stack',
             'next/decisions/existing-message-contracts',
             'next/decisions/existing-list-contracts',
+            'next/decisions/nested-driver-modules',
           ],
         },
       ],

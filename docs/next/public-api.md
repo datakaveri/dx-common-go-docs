@@ -59,38 +59,26 @@ driver directly?" is one search for one import path.
 | Package | Symbols | What it is for |
 |---|---|---|
 | `platform/database/sql/pgx` | all (`Pool`, `Tracer`, `DBTX`) | The raw Postgres driver: `LISTEN`/`NOTIFY`, `COPY`, custom types, sqlc-generated code. A query on the raw pool does not join the request's transaction. |
-| `platform/cache/redis` | `Store.Client` | Redis features the cache has no opinion about: streams, Lua scripts, cluster topology. |
+| `drivers/redis` (`drivers/redis/api-escape-hatches.txt`) | `Store.Client` | Redis features the cache has no opinion about: streams, Lua scripts, cluster topology. |
 | `platform/grpc` | all | gRPC is a protocol, not a hidden driver: status codes and metadata are what a gRPC caller works with. |
 | `platform/grpc/server` | `Registrar`, `Options.Interceptors` | Generated gRPC code registers itself on the gRPC server; extra interceptors run after the platform's own. |
 
-Everything else that still shows a third-party type is deprecated, with a replacement:
+All deprecated bridge hatches from Phases 3–5 were removed in Phase 6 ([ADR-0007](decisions/0007-nested-driver-modules.md)):
 
-| Deprecated | Use instead | Removed in |
-|---|---|---|
-| `bootstrap.App.Log`, `httpx.RouterSpec.Logger`, grpc `server.Options.Log`, `amqp.Bus.WithLogger` (zap) | `App.Logger`, or leave the logger unset: the platform logger is the default | Phase 5 |
-| `authz/client.NewShadow`'s `*zap.Logger` parameter (kind `bridge`) | pass `nil` | Phase 5 |
-| `dxsql.WithTracer(pgx.QueryTracer)` | `platform/database/sql/pgx.Tracer` | Phase 6 |
-| `manifest.FromOpenAPI(*openapi3.T, …)` | `manifest.FromOpenAPIData(data []byte, …)`: the SDK parses the document | Phase 6 |
-| `cache/redis.NewStore(*redis.Client)` | `cache/redis.Open(ctx, cfg)` | Phase 6 |
-| `ratelimit.Collector()` | nothing: the metric registers itself when the first limiter is built | Phase 6 |
+| Removed in Phase 6 | Replacement |
+|---|---|
+| `bootstrap.App.Log`, `httpx.RouterSpec.Logger`, grpc `server.Options.Log`, `amqp.Bus.WithLogger` (zap) | `App.Logger`, or leave the logger unset: the platform logger is the default |
+| `authz/client.NewShadow`'s `*zap.Logger` parameter | dropped (no logger parameter) |
+| `dxsql.WithTracer(pgx.QueryTracer)` | `platform/database/sql/pgx.Tracer` |
+| `manifest.FromOpenAPI(*openapi3.T, …)` | `manifest.FromOpenAPIData(data []byte, …)`: the SDK parses the document |
+| `cache/redis.NewStore(*redis.Client)` | `drivers/redis.Open(ctx, cfg)` |
+| `ratelimit.Collector()` | nothing: the metric registers itself when the first limiter is built |
 
-## What changed for services
+## What changed in Phase 6
 
-Nothing needs to change today: every service builds and passes its tests unchanged. When a service next touches the
-code:
-
-- **dx-gateway-go** calls `manifest.FromOpenAPI` after parsing the document itself. Pass the file's bytes to
-  `manifest.FromOpenAPIData` instead and drop the parser import.
-- **dx-gateway-go** gains the metric `dx_ratelimit_decisions_total` on `/metrics` once it builds against this version:
-  rate-limit decisions by limiter and result (`allowed`, `limited`, `fail_open`, `fail_closed`). Before, the metric
-  was never registered, so a limit failing open was invisible on dashboards.
-
-## What is not covered yet
-
-- **Legacy packages** (outside `platform/`) are not checked: they are deleted in Phase 6. A few `platform/` APIs still
-  take a legacy SDK type (for example the authentication middleware's JWT configuration); moving those is Phase 4
-  ("no `platform/` package imports a legacy package").
-- **Driver packages are still public.** `platform/cache/redis`, `platform/events/amqp` and
-  `platform/database/sql/pgx` are imported directly by a few services today, so they cannot move under `internal/`
-  yet. Bootstrap builds these dependencies itself later in Phase 3; once no service imports them (Phase 5), the
-  driver packages move under `internal/`, and only the named escape hatches stay public.
+- **Legacy packages deleted.** All 29 legacy top-level packages outside `platform/` were deleted in Phase 6, so the
+  core module contains only `platform/`, `cmd/dx`, and `internal/`.
+- **Driver modules checked separately.** `scripts/apiguard.sh` checks core `./platform/...` against
+  `api-escape-hatches.txt` (13 permanent hatches, 0 deprecated entries) and each nested driver module
+  (`drivers/s3`, `drivers/elastic`, `drivers/amqp`, `drivers/redis`) against its own allowlist (0 hatches in S3,
+  Elasticsearch, and AMQP; 1 permanent `Store.Client` hatch in Redis).
