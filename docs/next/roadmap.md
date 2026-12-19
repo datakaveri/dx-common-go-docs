@@ -316,3 +316,50 @@ Phase 6 (legacy tree deletion and nested module split, [ADR-0007](decisions/0007
 | Step 6B — Legacy tree, Gin, and Zap bridge deletion | Done on `dx-common-go` `dev-next`: deleted all 29 legacy top-level packages, `internal/logging`, `internal/logx`, `internal/errors.WriteGinError`, and all Phase 6 deprecated escape hatches (`App.Log`, `RouterSpec.Logger`, `Options.Log`, `Bus.WithLogger`, `NewShadow` zap param, `WithTracer`, `FromOpenAPI`, `NewStore`, `Collector`). Removed `go.uber.org/zap` and `github.com/gin-gonic/gin` from `go.mod`, replaced the `.golangci.yml` zap ratchet with a blanket `no-zap` rule, and trimmed `api-escape-hatches.txt` from 23 down to 14 permanent hatches. |
 | Step 6C — Nested Go modules (`v1.0.0` Option 3 layout) | Done on `dx-common-go` `dev-next`: kept PostgreSQL (`pgx` + `golang-migrate`) in core; split `drivers/s3` (`s3`, `s3/sts`, `s3.MinIO`, `s3.S3`), `drivers/elastic` (`elastic/*`, `elastic.Elasticsearch`), `drivers/amqp` (`amqp`, `amqp/queue`, `amqp.RabbitMQ`, `audit.RegisterOpener`), `drivers/redis` (`redis`, `redis.Redis`), `platform/profile/dxappid`, and `dxtest` (plus `dxtest/integration/*`). Added standalone `examples/quickstart/go.mod` proving a plain JSON API on PostgreSQL requires **only** core `dx-common-go` with zero AWS, Elasticsearch, RabbitMQ, Redis, Testcontainers, Gin, Zap, or `apis` dependencies. |
 | Fleet cutover (all 26/26 `dev-next` services) | Done: all 26 DX Go services migrated onto the split modules in 5 waves (plus `dx-consent-go` verified serially with `-p 1`) directly under `cdpg-claude/<service>` on `dev-next` (all 14 old `worktrees/svc-next/` checkouts removed). All 26 pass `GOWORK=off` `go build`, `go vet`, `go test -race -count=1`, `go mod tidy` (no-op), `golangci-lint`, `dx lint config -check`, `dx vet`, and `fleet-sdk-check.sh` (26/26 `ok`), plus live Docker integration spot-checks recorded in the shared test-evidence ledger. |
+
+## Phase 7 status
+
+Phase 7 (`p3dx_gov_layer` adoption — proving an external platform outside the DX stack adopts `dx-common-go` v1 cleanly without adding DX-specific
+conventions to core) is **done on `dev-next`** (2026-12-19):
+
+| Item | State |
+|---|---|
+| Branch & minimal module wiring | Done on `p3dx_gov_layer` `dev-next` (local only — awaiting repository push access, branched from `origin/main` PR #58): upgraded to Go 1.26, requiring only core `dx-common-go`, `drivers/amqp`, and `golang-jwt/jwt/v5` (for multi-realm proof-of-possession and hardware enclave attestation tokens). Zero AWS, Elasticsearch, Redis, Gin, Zap, or Testcontainers entries in `go.mod` or `go.sum`. |
+| Custom external profile (`p3dx`) | Done in `internal/p3dxprofile`: composed from `profile.Plain().Named("p3dx")` with PostgreSQL required, `drivers/amqp.RabbitMQ` optional, `api: envelope` configured for P3DX's `{status, error, message}` contract (`SUCCESS` or `FAILED`), and `identity` (`keycloak`/`oidc`) available on opt-in while off by default so multi-realm JSON Web Key Set (JWKS) deployments boot when `KEYCLOAK_JWKS_URL` is unset. Zero changes needed in `dx-common-go`. |
+| Configuration & zero `os.Getenv` | Done: moved onto `platform/config` embedding `config.Base`, mapping legacy `PORT`, `DB_*`, `RMQ_*`, and `DB_AUTO_MIGRATE` onto canonical SDK keys (defaulting `stack.events=off` when `RMQ_URL` is empty), dropping `godotenv` and every `os.Getenv` call across the repository. |
+| PostgreSQL, migrations & RabbitMQ | Done: moved all SQL repositories onto `platform/database/sql` (`dxsql.DB` and `dxsql.Manager`, zero direct `pgx` imports), switched all 9 schema migrations (`0001`–`0009`) onto `platform/database/migrate` (`schema_migrations_p3dx`), and replaced `amqp091-go` per-publish dials with a persistent `drivers/amqp` `events.Bus` preserving exact raw JSON bytes and `MessageId`. |
+| Bootstrap, HTTP router, identity & slog | Done: moved `cmd/server` onto `platform/bootstrap` (with `app.Background` supervising the VM session sweeper), replaced `chi` with `platform/http` (`httpx.NewRouter`, `httpx.Streaming()` on Server-Sent Events and large upload/download routes, and `identity.Subject` on request context), kept legacy `/health` and `/ready` unchanged alongside `/healthz/live` and `/healthz/ready`, and replaced every standard `log` call across all 46 files with structured `log/slog`. |
+| Enforcement kit & static verification | Done: adopted `.golangci.yml` via `dx lint config -print` (minimal documented ratchet for multi-realm/attestation JWT helpers and pre-existing untouched `gosec` findings). Passes `go build`, `go vet`, `go test -race -count=1`, `golangci-lint run ./...` (0 issues), `dx lint config -check`, `dx vet ./...`, and `go mod tidy` (no-op). |
+| Live Docker & boot A/B verification | Done: compiled untouched `origin/main` vs migrated `dev-next` side by side against live PostgreSQL 16 and RabbitMQ 3.13. All 20 live checks pass (0 failures): `TestListProjectsForUser`, `cmd/migrate` (`schema_migrations_p3dx` at version 9), `TestPublishLiveRabbitMQ`, `DX_BOOT_MODE=config-check`, 12/12 legacy HTTP A/B probes including live PostgreSQL write/read, expected 404 envelope improvement, `/healthz/live`, `/healthz/ready`, and clean `SIGTERM` exit 0. |
+
+## Promotion and v1.0.0 release readiness checklist
+
+All 7 roadmap phases are complete on `dev-next`. Execute these steps in order when the team is ready to promote `dev-next` to `dev` and publish
+`v1.0.0` (do **not** run them until repository push access is sorted for the remaining local-only services and all teams sign off):
+
+1. **Confirm repository push access for local-only `dev-next` branches.**
+   - Six DX Go services currently hold completed, verified `dev-next` branches locally awaiting GitHub push permission: `dx-agent-registry-go`,
+     `dx-agent-runtime-go`, `dx-dashboard-go`, `dx-dataplane-rs-go`, `dx-mcp-gateway-go`, and `dx-user-action-go`.
+   - `p3dx_gov_layer` also holds its completed Phase 7 `dev-next` branch locally awaiting push permission.
+2. **Run a final `origin/dev` → `dev-next` sync check.**
+   - Fetch `origin` across `dx-common-go` and all 26 DX Go services (`git rev-list --count dev-next..origin/dev`); merge any late commits from
+     `origin/dev` into `dev-next` (never rebase) and re-run `fleet-sdk-check.sh` to confirm 26/26 `ok`.
+3. **Promote `dx-common-go` `dev-next` → `dev` and publish all 8 semantic-version `v1.0.0` module tags.**
+   - Tag every published Go module in `dx-common-go` on the promoted `dev` commit (nested Go modules require their directory prefix in the git tag):
+     - `v1.0.0` (core SDK + PostgreSQL)
+     - `apis/v1.0.0` (shared gRPC/protobuf contracts)
+     - `dxtest/v1.0.0` (container and integration test helpers)
+     - `drivers/s3/v1.0.0` (S3 / MinIO driver)
+     - `drivers/elastic/v1.0.0` (Elasticsearch driver)
+     - `drivers/amqp/v1.0.0` (RabbitMQ driver)
+     - `drivers/redis/v1.0.0` (Redis driver)
+     - `platform/profile/dxappid/v1.0.0` (DX application-credential gRPC + AMQP revocation module)
+4. **Switch services from local `replace` directives to tagged `v1.0.0` requires and promote service `dev-next` → `dev`.**
+   - Once the 8 tags above are pushed and resolvable, drop local `replace` directives from each service's `go.mod`, pin `v1.0.0` on the modules each
+     service imports (`go mod tidy`), verify `go test -race ./...`, and merge each service's `dev-next` into `dev` (and `p3dx_gov_layer` `dev-next`
+     into `main` via pull request).
+5. **Finalise documentation and orchestration records on promotion.**
+   - Move the programme Architecture Decision Records (`ADR-16` through `ADR-22`) from `cdpg-claude/claude-docs/next-gen/` into
+     `cdpg-claude/claude-docs/adr/`.
+   - Promote `docs/next/` into the main documentation sections of this site, remove the "in development on `dev-next`" banners, and delete
+     `DEV-NEXT.md` from `dx-common-go`.

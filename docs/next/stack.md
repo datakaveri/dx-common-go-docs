@@ -32,14 +32,14 @@ The code names a profile once:
 ```go
 bootstrap.Run(bootstrap.Spec[Config]{
 	Name:    "orders",
-	Profile: profile.Plain().With(redisdriver.Redis, s3driver.MinIO, elasticdriver.Elasticsearch),
+	Profile: profile.Plain().With(redisdriver.Redis, s3driver.MinIO, elasticdriver.Elasticsearch, amqpdriver.RabbitMQ),
 	Wire:    wire,
 })
 ```
 
-`With` adds the [opt-in drivers](#opt-in-drivers) this service may use: Redis, MinIO and Elasticsearch have large
-client libraries, so a service links only the ones it adds. A service that needs none of them writes
-`profile.Plain()` alone.
+`With` adds the [opt-in drivers](#opt-in-drivers) this service may use: Redis, MinIO/S3, Elasticsearch and RabbitMQ
+live in separate nested Go modules ([ADR-0007](decisions/0007-nested-driver-modules.md)), so a service downloads and
+links only the ones it adds. A service that needs only PostgreSQL writes `profile.Plain()` alone.
 
 The configuration file says what runs. The `stack:` block turns a kind on, off, or to another driver:
 
@@ -176,7 +176,7 @@ Both offer the same infrastructure drivers. Those marked *opt-in* are linked onl
 |---|---|---|
 | database | `postgres` | `postgres:` (`dsn`, pool sizes) |
 | cache | `memory`; `redis` *opt-in* | `redis:` (`addr`, `password`, `db`, …) |
-| events | `rabbitmq`, `memory` | `rabbitmq:` (`url` required, `exchange` defaults to the service name, …) |
+| events | `memory`; `rabbitmq` *opt-in* | `rabbitmq:` (`url` required, `exchange` defaults to the service name, …) |
 | storage | `memory`; `minio`, `s3` *opt-in* | `minio:` or `s3:` (`endpoint`, `region`, `access_key_id`, `secret_access_key`, `bucket` required, `use_ssl`, `force_path_style`) |
 | search | `memory`; `elasticsearch` *opt-in* | `elasticsearch:` (`addresses`, `username`, `password`, `api_key`, `index_prefix` defaults to the service name) |
 | identity | `oidc`, `keycloak` (plain); `dx` (dx) | `oidc:` or `keycloak:` (`jwks_url`, `issuer`, `audience`); `auth:` for `dx` |
@@ -187,15 +187,16 @@ shared between copies of the service, and nothing survives a restart.
 
 ### Opt-in drivers
 
-The Redis, S3 and Elasticsearch client libraries are large. If the `profile` package linked them, every service on
-a profile would carry about 33 MB of code it might never call: dx-user-go, which uses only PostgreSQL, grew from
-55 MB to 89 MB. So these drivers live in packages of their own, and a service adds the ones it uses in `main`:
+The Redis, S3, Elasticsearch and RabbitMQ client libraries live in separate nested Go modules
+([ADR-0007](decisions/0007-nested-driver-modules.md)) so a plain PostgreSQL service never downloads or links them. A
+service imports only the driver modules it needs and passes their drivers to `With` in `main`:
 
-| Driver | Package and value | Adds to the binary |
+| Driver | Nested module and value | Dependencies kept out of core |
 |---|---|---|
-| `redis` | `platform/profile/redisdriver`: `redisdriver.Redis` | about 5 MB |
-| `minio`, `s3` | `platform/profile/s3driver`: `s3driver.MinIO`, `s3driver.S3` | about 10 MB |
-| `elasticsearch` | `platform/profile/elasticdriver`: `elasticdriver.Elasticsearch` | about 17 MB |
+| `redis` | `drivers/redis`: `redis.Redis` | `go-redis/v9`, `redisotel` (~5 MB) |
+| `minio`, `s3` | `drivers/s3`: `s3.MinIO`, `s3.S3` | AWS SDK v2 (~10 MB) |
+| `elasticsearch` | `drivers/elastic`: `elastic.Elasticsearch` | `go-elasticsearch/v8` (~17 MB) |
+| `rabbitmq` | `drivers/amqp`: `amqp.RabbitMQ` | `amqp091-go` |
 
 ```go
 Profile: profile.DX().With(s3driver.MinIO, s3driver.S3), // MinIO locally, S3 in the cloud: config.yaml picks
@@ -207,11 +208,12 @@ without adding it stops the start-up with what to do:
 
 ```text
 orders: stack: stack.search: "elasticsearch" is a search driver this service does not link in; import
-"github.com/datakaveri/dx-common-go/platform/profile/elasticdriver" and add it to the profile in main, for
-example profile.DX().With(elasticdriver.Elasticsearch)
+"github.com/datakaveri/dx-common-go/drivers/elastic" and add it to the profile in main, for example
+profile.DX().With(elastic.Elasticsearch)
 ```
 
-RabbitMQ, PostgreSQL, the `memory` drivers, the login checks and the response styles are small and always linked.
+PostgreSQL, the `memory` drivers, the login checks and the response styles live in the core module and are always
+available.
 
 ## Your own profile
 
@@ -244,6 +246,53 @@ func Orders() stack.Profile {
 | `Disable(kind)` | Turn a kind off by default. |
 
 The configuration file can still change any of these defaults.
+
+### Real example: external platform profile (`p3dx`)
+
+An external platform outside DX never needs to add its conventions to `dx-common-go`. In Phase 7, `p3dx_gov_layer`
+defined its own `p3dx` profile inside its own repository (`internal/p3dxprofile`) by composing `profile.Plain()` with
+only the single opt-in driver module it uses (`drivers/amqp`) and the `envelope` response style:
+
+```go
+package p3dxprofile
+
+import (
+	"github.com/datakaveri/dx-common-go/drivers/amqp"
+	"github.com/datakaveri/dx-common-go/platform/profile"
+	"github.com/datakaveri/dx-common-go/platform/stack"
+)
+
+func Profile() stack.Profile {
+	return profile.Plain().Named("p3dx").
+		Describe("P3DX governance services (PostgreSQL, RabbitMQ, envelope)").
+		With(amqp.RabbitMQ).
+		Enable(stack.Database, "postgres").
+		Enable(stack.Events, "rabbitmq").Optional(stack.Events).
+		Enable(stack.API, "envelope")
+}
+
+// DefaultAPIConfig configures the envelope style to emit P3DX's exact JSON shape:
+// {"status":"SUCCESS", ...} and {"status":"FAILED","error":"<CODE>","message":"<detail>"}.
+func DefaultAPIConfig() map[string]any {
+	return map[string]any{
+		"api.success.fields": map[string]any{"status": "SUCCESS"},
+		"api.error.fields":   map[string]any{"status": "FAILED"},
+		"api.error.code":     "error",
+		"api.error.message":  "message",
+	}
+}
+```
+
+Key takeaways from that pattern:
+
+- **Zero unused heavy drivers:** `p3dx_gov_layer`'s `go.mod` requires only core `dx-common-go` and `drivers/amqp`
+  (no AWS, Elasticsearch, Redis, Gin, Zap, or Testcontainers).
+- **Optional dependencies stay non-fatal:** `Optional(stack.Events)` lets RabbitMQ reconnect in the background if the
+  broker is temporarily down, and the service's config loader defaults `stack.events` to `off` when `RMQ_URL` is
+  unset.
+- **Custom identity still fits cleanly:** `identity` stays off by default (while `keycloak` and `oidc` remain
+  available in `config.yaml`) so P3DX's multi-realm JSON Web Key Set (JWKS) and proof-of-possession verifier works
+  without requiring a single-realm `KEYCLOAK_JWKS_URL` at boot.
 
 ## Your own driver
 
